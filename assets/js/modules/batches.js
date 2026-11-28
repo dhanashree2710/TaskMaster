@@ -74,7 +74,11 @@ function renderBatchGrid() {
       </div>`;
   }).join('');
 
+<<<<<<< HEAD
   grid.querySelectorAll('[data-batch-open]').forEach((c) => c.addEventListener('click', () => openBatchWorkspace(c.dataset.batchOpen)));
+=======
+  grid.querySelectorAll('[data-batch-open]').forEach((c) => c.addEventListener('click', () => openBatchDetail(c.dataset.batchOpen)));
+>>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
 }
 
 // ---------- Create / edit ----------
@@ -130,8 +134,13 @@ function openBatchEditor(batchId, onSaved) {
     if (error) return showToast(error.message, 'error');
     showToast('Batch deleted.', 'success');
     document.getElementById('modal-batch-edit')?.remove();
+<<<<<<< HEAD
     await loadInterns();
     switchInternTab('batches');
+=======
+    closeModal('modal-batch-detail');
+    loadInterns();
+>>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
   });
 
   document.getElementById('be-save').addEventListener('click', async () => {
@@ -169,6 +178,99 @@ function openBatchEditor(batchId, onSaved) {
   });
 }
 
+<<<<<<< HEAD
+=======
+// ---------- Batch detail: members, add/remove, export ----------
+function openBatchDetail(batchId) {
+  const b = (BATCH_CACHE || []).find((x) => x.batch_id === batchId);
+  if (!b) return;
+  const members = batchMembers(batchId);
+
+  document.getElementById('modal-root').innerHTML = `
+    <div class="tm-modal-backdrop show" id="modal-batch-detail">
+      <div class="tm-modal wide" style="max-width:900px;">
+        <div class="tm-modal-head">
+          <div>
+            <h3>${escapeHtml(b.batch_name)} ${b.batch_code ? `<span class="chip-mini">${escapeHtml(b.batch_code)}</span>` : ''}</h3>
+            <p class="mb-0" style="font-size:0.82rem;">${escapeHtml(b.program || '')}${b.program ? ' · ' : ''}${b.start_date ? fmtDate(b.start_date) : '—'} → ${b.end_date ? fmtDate(b.end_date) : '—'}${b.mentor_id ? ' · Mentor ' + escapeHtml(mentorUserName(b.mentor_id)) : ''}</p>
+          </div>
+          <button class="tm-modal-close" data-close-modal="modal-batch-detail">&times;</button>
+        </div>
+
+        <div class="bento-grid mb-3" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));">
+          <div class="glass-card mini-stat"><div class="stat-value">${members.length}${b.capacity ? `<small>/${b.capacity}</small>` : ''}</div><div class="stat-label">Students</div></div>
+          <div class="glass-card mini-stat"><div class="stat-value">${members.filter((m) => m.status === 'Active').length}</div><div class="stat-label">Active</div></div>
+          <div class="glass-card mini-stat"><div class="stat-value">${members.filter((m) => m.status === 'Completed').length}</div><div class="stat-label">Completed</div></div>
+          <div class="glass-card mini-stat"><div class="stat-value" style="font-size:1rem;"><span class="badge-soft ${b.status === 'Active' ? 'success' : 'info'}">${escapeHtml(b.status)}</span></div><div class="stat-label">Status</div></div>
+        </div>
+        ${b.description ? `<p class="mb-3" style="white-space:pre-wrap;">${escapeHtml(b.description)}</p>` : ''}
+
+        <div class="d-flex gap-2 flex-wrap mb-2">
+          <input class="form-control-tm" id="bd-search" placeholder="Search students…" style="flex:1;min-width:160px;" />
+          <button class="btn-sm-ghost" id="bd-add"><i class="fa-solid fa-user-plus"></i> Add existing interns</button>
+          <button class="btn-sm-ghost" id="bd-import"><i class="fa-solid fa-file-import"></i> Import students</button>
+        </div>
+
+        <div class="tm-table-wrap" style="max-height:380px;overflow:auto;">
+          <table class="tm-table">
+            <thead><tr><th>Student</th><th>Enrollment</th><th>College</th><th>Phone</th><th>Status</th><th></th></tr></thead>
+            <tbody id="bd-body"></tbody>
+          </table>
+        </div>
+
+        <div class="tm-modal-actions">
+          <button class="btn-sm-ghost me-auto" id="bd-export"><i class="fa-solid fa-download"></i> Export list</button>
+          <button class="btn-sm-ghost" id="bd-assign"><i class="fa-solid fa-book-open-reader"></i> New assignment</button>
+          <button class="btn-sm-ghost" id="bd-edit"><i class="fa-solid fa-pen"></i> Edit batch</button>
+          <button class="btn-sm-ghost" data-close-modal="modal-batch-detail">Close</button>
+        </div>
+      </div>
+    </div>`;
+
+  const draw = () => {
+    const q = (document.getElementById('bd-search').value || '').toLowerCase();
+    const rows = members.filter((m) => !q || [fullName(m), m.email, m.enrollment_no, m.college].join(' ').toLowerCase().includes(q));
+    document.getElementById('bd-body').innerHTML = rows.length ? rows.map((m) => `
+      <tr>
+        <td><div class="person-cell">${avatarHtml(fullName(m), m.photo_url)}<div><div class="p-name">${escapeHtml(fullName(m))}</div><div class="p-sub">${escapeHtml(m.email || '')}</div></div></div></td>
+        <td>${escapeHtml(m.enrollment_no || '-')}</td>
+        <td>${escapeHtml(m.college || '-')}</td>
+        <td>${escapeHtml(m.phone || '-')}</td>
+        <td><span class="badge-soft ${statusBadgeClass(m.status)}">${escapeHtml(m.status || '-')}</span></td>
+        <td><button class="icon-btn-sm danger" data-bd-remove="${m.intern_id}" title="Remove from batch"><i class="fa-solid fa-user-minus"></i></button></td>
+      </tr>`).join('') : `<tr class="tm-empty-row"><td colspan="6">${members.length ? 'No match.' : 'No students yet — add existing interns or import a list.'}</td></tr>`;
+    document.querySelectorAll('[data-bd-remove]').forEach((btn) => btn.addEventListener('click', async () => {
+      const m = members.find((x) => x.intern_id === btn.dataset.bdRemove);
+      if (!confirm(`Remove ${fullName(m)} from this batch?`)) return;
+      const { error } = await sb.from('interns').update({ batch_id: null }).eq('intern_id', m.intern_id);
+      if (error) return showToast(error.message, 'error');
+      showToast('Removed from batch.', 'success');
+      await loadInterns();
+      openBatchDetail(batchId);
+    }));
+  };
+  draw();
+  document.getElementById('bd-search').addEventListener('input', draw);
+  document.getElementById('bd-edit').addEventListener('click', () => openBatchEditor(batchId));
+  document.getElementById('bd-import').addEventListener('click', () => openBulkImport(batchId));
+  document.getElementById('bd-add').addEventListener('click', () => openAddToBatch(batchId));
+  document.getElementById('bd-assign').addEventListener('click', () => {
+    closeModal('modal-batch-detail');
+    if (typeof navigateTo === 'function') navigateTo('page-assignments');
+    if (typeof openAssignmentEditor === 'function') {
+      openAssignmentEditor(null, 'Assignment');
+      const sel = document.getElementById('ae-batch');
+      if (sel) sel.value = batchId;
+    }
+  });
+  document.getElementById('bd-export').addEventListener('click', () => {
+    const rows = [['First Name', 'Middle Name', 'Last Name', 'Email', 'Phone', 'Enrollment No', 'College', 'Status', 'Start Date', 'End Date']];
+    members.forEach((m) => rows.push([m.first_name, m.middle_name, m.last_name, m.email, m.phone, m.enrollment_no, m.college, m.status, m.start_date, m.end_date]));
+    downloadTextFile(`${(b.batch_code || b.batch_name).replace(/[^a-z0-9]+/gi, '-')}-students.csv`, '﻿' + toCsv(rows));
+  });
+}
+
+>>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
 function openAddToBatch(batchId) {
   const b = (BATCH_CACHE || []).find((x) => x.batch_id === batchId);
   const pool = (INT_CACHE || []).filter((i) => i.batch_id !== batchId);

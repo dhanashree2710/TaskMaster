@@ -33,7 +33,11 @@ function parseQrPayload(text) {
 }
 
 // =================== Manager: present QR ===================
+<<<<<<< HEAD
 async function openQrPresenter(profile, opts = {}) {
+=======
+async function openQrPresenter(profile) {
+>>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
   const batches = await fetchBatches();
   const today = officeTodayStr();
 
@@ -87,6 +91,7 @@ async function openQrPresenter(profile, opts = {}) {
       <button class="btn-gradient" id="qrp-start"><i class="fa-solid fa-play"></i> Start session</button>
     </div>`;
   const aud = document.getElementById('qrp-aud');
+<<<<<<< HEAD
   if (opts.batchId && batches.find((b) => b.batch_id === opts.batchId)) {
     aud.value = 'Batch';
     document.getElementById('qrp-batch-wrap').style.display = '';
@@ -94,6 +99,8 @@ async function openQrPresenter(profile, opts = {}) {
     const bn = batches.find((b) => b.batch_id === opts.batchId).batch_name;
     document.getElementById('qrp-title').value = `${bn} · ${fmtDate(today)}`;
   }
+=======
+>>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
   aud.addEventListener('change', () => (document.getElementById('qrp-batch-wrap').style.display = aud.value === 'Batch' ? '' : 'none'));
   document.getElementById('qrp-cancel').addEventListener('click', () => closeQrPresenter(false));
   document.getElementById('qrp-start').addEventListener('click', async () => {

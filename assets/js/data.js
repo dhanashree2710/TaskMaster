@@ -401,6 +401,7 @@ function randomPassword(len = 8) {
   crypto.getRandomValues(buf);
   return Array.from(buf, (n) => chars[n % chars.length]).join('');
 }
+<<<<<<< HEAD
 
 // Batches where this user is the mentor (empty if the batches patch isn't installed).
 async function fetchMentoredBatches(userId) {
@@ -408,3 +409,5 @@ async function fetchMentoredBatches(userId) {
   const { data, error } = await sb.from('intern_batches').select('*').eq('mentor_id', userId).order('start_date', { ascending: false });
   return error ? [] : data || [];
 }
+=======
+>>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381

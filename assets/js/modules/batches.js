@@ -17,12 +17,16 @@ function batchMembers(batchId) {
 }
 
 function mentorUserName(userId) {
+<<<<<<< HEAD
   const u = (typeof BW !== 'undefined' ? BW.staff : []).find((x) => x.user_id === userId);
   if (u) return u.user_name;
+=======
+>>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   const m = (INT_MENTORS || []).find((x) => x.user_id === userId);
   return m ? fullName(m) : '';
 }
 
+<<<<<<< HEAD
 // One batch card, used on Interns & Batches and on a mentor's My Batches page.
 function batchCardHtml(b, { canAssign = false } = {}) {
   const members = batchMembers(b.batch_id);
@@ -64,6 +68,8 @@ function wireBatchCards(root, opener) {
   root.querySelectorAll('[data-batch-open]').forEach((c) => c.addEventListener('click', () => opener(c.dataset.batchOpen)));
 }
 
+=======
+>>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
 function renderBatchGrid() {
   const grid = document.getElementById('batch-grid');
   if (!grid) return;
@@ -90,17 +96,53 @@ function renderBatchGrid() {
     return;
   }
 
+<<<<<<< HEAD
   grid.innerHTML = rows.map((b) => batchCardHtml(b, { canAssign: true })).join('');
   wireBatchCards(grid, openBatchWorkspace);
+=======
+  grid.innerHTML = rows.map((b) => {
+    const members = batchMembers(b.batch_id);
+    const active = members.filter((m) => m.status === 'Active').length;
+    const cap = Number(b.capacity) || 0;
+    const pct = cap ? Math.min(100, Math.round((members.length / cap) * 100)) : 0;
+    const statusCls = b.status === 'Active' ? 'success' : b.status === 'Upcoming' ? 'info' : b.status === 'Completed' ? 'warning' : 'danger';
+    const initials = members.slice(0, 4).map((m) => avatarHtml(fullName(m), m.photo_url, 28)).join('');
+    return `
+      <div class="glass-card batch-card" data-batch-open="${b.batch_id}">
+        <div class="batch-card-top">
+          <div class="batch-badge">${escapeHtml(batchInitials(b))}</div>
+          <span class="badge-soft ${statusCls}">${escapeHtml(b.status || 'Active')}</span>
+        </div>
+        <h3 class="batch-name">${escapeHtml(b.batch_name)}</h3>
+        <p class="batch-prog">${escapeHtml(b.program || b.description || 'No program set')}</p>
+        <div class="batch-meta">
+          <span><i class="fa-regular fa-calendar"></i> ${b.start_date ? fmtDate(b.start_date) : 'No start'} → ${b.end_date ? fmtDate(b.end_date) : '…'}</span>
+          ${b.mentor_id ? `<span><i class="fa-solid fa-chalkboard-user"></i> ${escapeHtml(mentorUserName(b.mentor_id) || 'Mentor')}</span>` : ''}
+        </div>
+        <div class="batch-foot">
+          <div class="avatar-stack">${initials}${members.length > 4 ? `<span class="more">+${members.length - 4}</span>` : ''}</div>
+          <div class="batch-count"><strong>${members.length}</strong>${cap ? ` / ${cap}` : ''} students<small>${active} active</small></div>
+        </div>
+        ${cap ? `<div class="mini-progress" style="width:100%;margin-top:0.6rem;"><span style="width:${pct}%"></span></div>` : ''}
+      </div>`;
+  }).join('');
+
+  grid.querySelectorAll('[data-batch-open]').forEach((c) => c.addEventListener('click', () => openBatchWorkspace(c.dataset.batchOpen)));
+>>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
 }
 
 // ---------- Create / edit ----------
 function openBatchEditor(batchId, onSaved) {
   const b = (BATCH_CACHE || []).find((x) => x.batch_id === batchId) || { status: 'Active' };
   const isEdit = !!b.batch_id;
+<<<<<<< HEAD
   const staffList = (typeof BW !== 'undefined' && BW.staff.length) ? BW.staff.map((u) => ({ user_id: u.user_id, label: `${u.user_name} (${u.role})` }))
     : (INT_MENTORS || []).filter((m) => m.user_id).map((m) => ({ user_id: m.user_id, label: fullName(m) }));
   const mentorOpts = staffList.map((m) => `<option value="${m.user_id}" ${m.user_id === b.mentor_id ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('');
+=======
+  const mentorOpts = (INT_MENTORS || []).filter((m) => m.user_id)
+    .map((m) => `<option value="${m.user_id}" ${m.user_id === b.mentor_id ? 'selected' : ''}>${escapeHtml(fullName(m))}</option>`).join('');
+>>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
 
   const wrap = document.createElement('div');
   wrap.innerHTML = `

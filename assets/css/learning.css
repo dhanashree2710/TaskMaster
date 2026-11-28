@@ -314,6 +314,10 @@ tr.imp-error td { background: rgba(239, 68, 68, 0.04); }
 .my-batch small { color: var(--text-secondary); font-size: 0.78rem; }
 .my-batch-meta { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8rem; color: var(--text-secondary); }
 .my-batch-meta i { width: 18px; color: var(--brand); }
+<<<<<<< HEAD
+=======
+<<<<<<< HEAD
+>>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
 
 /* ---------- Batch workspace ---------- */
 .bw-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
@@ -405,3 +409,8 @@ table.register.marks td.c-A { font-weight: 500; }
 .register-legend .c-A { color: var(--danger); background: rgba(239, 68, 68, 0.1); }
 .register-legend .c-LV { color: #7c3aed; background: rgba(124, 58, 237, 0.1); }
 .register-legend .c-H, .register-legend .c-S { color: #64748b; background: var(--bg-app); }
+<<<<<<< HEAD
+=======
+=======
+>>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
+>>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa

@@ -6,7 +6,6 @@
 // ===========================================
 let BW = { batchId: null, tab: 'overview', month: null, view: 'month', staff: [] };
 
-<<<<<<< HEAD
 // Who may do what inside a batch.
 function bwCan() {
   const me = getStoredUser() || {};
@@ -17,8 +16,6 @@ function bwCan() {
 }
 function bwPageId() { return isManagerRole(getStoredUser()) ? 'page-interns' : 'page-my-batches'; }
 
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
 const ATT_CODE = { Present: 'P', Late: 'L', 'Half Day': 'HD', Absent: 'A', Leave: 'LV' };
 
 function bwBatch() { return (BATCH_CACHE || []).find((b) => b.batch_id === BW.batchId); }
@@ -30,40 +27,25 @@ function bwStudents() {
 // Kept for older callers (editor, add-to-batch, remove member)
 function openBatchDetail(batchId) { openBatchWorkspace(batchId, BW.batchId === batchId ? BW.tab : 'overview'); }
 
-<<<<<<< HEAD
 async function openBatchWorkspace(batchId, tab = 'overview', opts = {}) {
   BW.batchId = batchId;
   BW.tab = tab;
   BW.focusMentor = !!opts.focusMentor;
-=======
-async function openBatchWorkspace(batchId, tab = 'overview') {
-  BW.batchId = batchId;
-  BW.tab = tab;
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   if (!BW.month) BW.month = officeTodayStr().slice(0, 7);
   const b = bwBatch();
   if (!b) return showToast('Batch not found. Refresh and try again.', 'error');
   closeModal('modal-batch-detail');
 
-<<<<<<< HEAD
   const pageId = bwPageId();
   const can = bwCan();
   document.querySelectorAll('[data-int-tab]').forEach((t) => t.classList.remove('active'));
   document.querySelectorAll(`#${pageId} .tm-tab-panel`).forEach((p) => p.classList.remove('active'));
-=======
-  document.querySelectorAll('[data-int-tab]').forEach((t) => t.classList.remove('active'));
-  document.querySelectorAll('#page-interns .tm-tab-panel').forEach((p) => p.classList.remove('active'));
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   let panel = document.getElementById('int-panel-batch');
   if (!panel) {
     panel = document.createElement('div');
     panel.className = 'tm-tab-panel';
     panel.id = 'int-panel-batch';
-<<<<<<< HEAD
     document.getElementById(pageId === 'page-interns' ? 'int-panel-batches' : 'mb-list').after(panel);
-=======
-    document.getElementById('int-panel-batches').after(panel);
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   }
   panel.classList.add('active');
 
@@ -81,12 +63,8 @@ async function openBatchWorkspace(batchId, tab = 'overview') {
         </div>
       </div>
       <div class="bw-actions">
-<<<<<<< HEAD
         ${can.manage ? '<button class="btn-sm-ghost" id="bw-add-student"><i class="fa-solid fa-user-plus"></i> Add student</button>' : ''}
         ${!can.manage && can.mentor ? '<span class="chip-mini" style="padding:0.45rem 0.8rem;"><i class="fa-solid fa-chalkboard-user"></i> You mentor this batch</span>' : ''}
-=======
-        <button class="btn-sm-ghost" id="bw-add-student"><i class="fa-solid fa-user-plus"></i> Add student</button>
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
         <button class="btn-sm-gradient" id="bw-qr"><i class="fa-solid fa-qrcode"></i> Attendance QR</button>
       </div>
     </div>
@@ -98,7 +76,6 @@ async function openBatchWorkspace(batchId, tab = 'overview') {
     </div>
     <div id="bw-body"><div class="text-secondary p-3">Loading…</div></div>`;
 
-<<<<<<< HEAD
   document.getElementById('bw-back').addEventListener('click', () => {
     panel.classList.remove('active');
     if (pageId === 'page-interns') switchInternTab('batches');
@@ -106,10 +83,6 @@ async function openBatchWorkspace(batchId, tab = 'overview') {
   });
   document.getElementById('bw-add-student')?.addEventListener('click', () => openAddStudent(batchId));
   if (!can.mark) document.getElementById('bw-qr').style.display = 'none';
-=======
-  document.getElementById('bw-back').addEventListener('click', () => { panel.classList.remove('active'); switchInternTab('batches'); });
-  document.getElementById('bw-add-student').addEventListener('click', () => openAddStudent(batchId));
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   document.getElementById('bw-qr').addEventListener('click', () => openQrPresenter(getStoredUser(), { batchId }));
   panel.querySelectorAll('[data-bw-tab]').forEach((t) => t.addEventListener('click', () => {
     BW.tab = t.dataset.bwTab;
@@ -180,11 +153,7 @@ async function renderBwOverview() {
           ${mentor ? `${avatarHtml(mentor.user_name, null, 46)}<div><strong>${escapeHtml(mentor.user_name)}</strong><small>${escapeHtml(mentor.role)} · ${escapeHtml(mentor.user_email || '')}</small></div>`
             : '<div class="mentor-empty"><i class="fa-solid fa-user-slash"></i><div><strong>No mentor assigned</strong><small>Pick someone to guide this batch.</small></div></div>'}
         </div>
-<<<<<<< HEAD
         ${bwCan().manage ? `<div class="field mt-3"><label>Assign mentor</label>
-=======
-        <div class="field mt-3"><label>Assign mentor</label>
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
           <select class="form-control-glass" id="bw-mentor">
             <option value="">— No mentor —</option>
             ${staff.map((u) => `<option value="${u.user_id}" ${u.user_id === b.mentor_id ? 'selected' : ''}>${escapeHtml(u.user_name)} (${escapeHtml(u.role)})</option>`).join('')}
@@ -192,7 +161,6 @@ async function renderBwOverview() {
         </div>
         <label class="check-row mb-3"><input type="checkbox" id="bw-mentor-all" checked /> Also set as mentor on every student's profile</label>
         <button class="btn-sm-gradient" id="bw-mentor-save"><i class="fa-solid fa-check"></i> Save mentor</button>
-<<<<<<< HEAD
         <p class="text-secondary mt-2 mb-0" style="font-size:0.76rem;">The mentor gets a notification and a <strong>My Batches</strong> page where they see this batch, take QR attendance, correct the register and grade submissions.</p>`
         : `<p class="text-secondary mt-3 mb-0" style="font-size:0.82rem;">${mentor && mentor.user_id === getStoredUser().user_id ? 'You are this batch\'s mentor: take QR attendance, correct the register and grade work from the tabs above.' : 'Only a Manager or Admin can change the mentor.'}</p>`}
       </div>
@@ -209,14 +177,6 @@ async function renderBwOverview() {
     setTimeout(() => sel.focus(), 300);
   }
   document.getElementById('bw-mentor-save')?.addEventListener('click', async () => {
-=======
-        <p class="text-secondary mt-2 mb-0" style="font-size:0.76rem;">The mentor gets a notification and sees this batch's submissions to grade.</p>
-      </div>
-    </div>`;
-
-  document.getElementById('bw-edit').addEventListener('click', () => openBatchEditor(b.batch_id));
-  document.getElementById('bw-mentor-save').addEventListener('click', async () => {
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
     const mentorId = document.getElementById('bw-mentor').value || null;
     const btn = document.getElementById('bw-mentor-save');
     btn.disabled = true;
@@ -233,13 +193,9 @@ async function renderBwOverview() {
       }
     }
     if (mentorId && mentorId !== b.mentor_id) {
-<<<<<<< HEAD
       const mu = staff.find((u) => u.user_id === mentorId);
       const link = mu && ['Super Admin', 'Admin', 'Manager'].includes(mu.role) ? 'page-interns' : 'page-my-batches';
       notifyUsers([mentorId], 'You are a batch mentor', `You now mentor ${b.batch_name} (${members.length} students). Open My Batches to see it.`, link);
-=======
-      notifyUsers([mentorId], 'You are a batch mentor', `You now mentor ${b.batch_name} (${members.length} students).`, 'page-interns');
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
     }
     await logActivity(getStoredUser().user_id, `Set mentor for batch "${b.batch_name}"`);
     showToast('Mentor saved' + note + '.', note ? 'error' : 'success');
@@ -266,10 +222,7 @@ async function renderBwStudents() {
         <tbody id="bws-body"></tbody>
       </table>
     </div>`;
-<<<<<<< HEAD
   if (!bwCan().manage) ['bws-add', 'bws-existing', 'bws-import'].forEach((id) => document.getElementById(id)?.remove());
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   const draw = () => {
     const q = document.getElementById('bws-search').value.toLowerCase();
     const st = document.getElementById('bws-status').value;
@@ -283,13 +236,8 @@ async function renderBwStudents() {
         <td>${escapeHtml(m.phone || '-')}</td>
         <td><span class="badge-soft ${statusBadgeClass(m.status)}">${escapeHtml(m.status || '-')}</span></td>
         <td class="text-nowrap">
-<<<<<<< HEAD
           <button class="icon-btn-sm" data-bws-edit="${m.intern_id}" title="${bwCan().manage ? 'Edit details' : 'View details'}"><i class="fa-solid ${bwCan().manage ? 'fa-pen' : 'fa-eye'}"></i></button>
           ${bwCan().manage ? `<button class="icon-btn-sm danger" data-bws-remove="${m.intern_id}" title="Remove from batch"><i class="fa-solid fa-user-minus"></i></button>` : ''}
-=======
-          <button class="icon-btn-sm" data-bws-edit="${m.intern_id}" title="Edit details"><i class="fa-solid fa-pen"></i></button>
-          <button class="icon-btn-sm danger" data-bws-remove="${m.intern_id}" title="Remove from batch"><i class="fa-solid fa-user-minus"></i></button>
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
         </td>
       </tr>`).join('') : `<tr class="tm-empty-row"><td colspan="7">${members.length ? 'No match.' : 'No students yet — add one, add existing interns, or import a list.'}</td></tr>`;
     document.querySelectorAll('[data-bws-edit]').forEach((b) => b.addEventListener('click', () =>
@@ -307,15 +255,9 @@ async function renderBwStudents() {
   draw();
   document.getElementById('bws-search').addEventListener('input', draw);
   document.getElementById('bws-status').addEventListener('change', draw);
-<<<<<<< HEAD
   document.getElementById('bws-add')?.addEventListener('click', () => openAddStudent(BW.batchId));
   document.getElementById('bws-existing')?.addEventListener('click', () => openAddToBatch(BW.batchId));
   document.getElementById('bws-import')?.addEventListener('click', () => openBulkImport(BW.batchId));
-=======
-  document.getElementById('bws-add').addEventListener('click', () => openAddStudent(BW.batchId));
-  document.getElementById('bws-existing').addEventListener('click', () => openAddToBatch(BW.batchId));
-  document.getElementById('bws-import').addEventListener('click', () => openBulkImport(BW.batchId));
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   document.getElementById('bws-export').addEventListener('click', () => {
     const b = bwBatch();
     const rows = [['Sr No', 'Roll / Enrollment No', 'First Name', 'Middle Name', 'Last Name', 'Email', 'Phone', 'Gender', 'DOB', 'College', 'Status', 'Start Date', 'End Date']];
@@ -390,11 +332,7 @@ async function renderBwAttendance() {
       <div class="home-card bw-qr-card">
         <div class="bq-ico"><i class="fa-solid fa-qrcode"></i></div>
         <div><strong>Take attendance by QR</strong><small>Show a QR that only students of this batch can scan. The code changes every 20 seconds.</small></div>
-<<<<<<< HEAD
         ${bwCan().mark ? '<button class="btn-gradient" id="bw-qr2"><i class="fa-solid fa-play"></i> Start QR</button>' : ''}
-=======
-        <button class="btn-gradient" id="bw-qr2"><i class="fa-solid fa-play"></i> Start QR</button>
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
       </div>
     </div>
 
@@ -406,15 +344,9 @@ async function renderBwAttendance() {
       <button class="btn-sm-ghost" id="bw-att-print"><i class="fa-solid fa-print"></i> Print register</button>
     </div>
     <div id="bw-register" class="register-wrap"><div class="text-secondary p-3">Loading register…</div></div>
-<<<<<<< HEAD
     <p class="register-legend"><b class="c-P">P</b> Present <b class="c-L">L</b> Late (counted present) <b class="c-HD">HD</b> Half day (½) <b class="c-A">A</b> Absent <b class="c-LV">LV</b> Approved leave <b class="c-H">H</b> Holiday <b class="c-S">S</b> Sunday · <span class="qr-dot"></span> marked by QR · Managers and the batch mentor can click a cell to correct it. Below 75% is highlighted.</p>`;
 
   document.getElementById('bw-qr2')?.addEventListener('click', () => openQrPresenter(getStoredUser(), { batchId: BW.batchId }));
-=======
-    <p class="register-legend"><b class="c-P">P</b> Present <b class="c-L">L</b> Late (counted present) <b class="c-HD">HD</b> Half day (½) <b class="c-A">A</b> Absent <b class="c-LV">LV</b> Approved leave <b class="c-H">H</b> Holiday <b class="c-S">S</b> Sunday · <span class="qr-dot"></span> marked by QR · Managers can click a cell to correct it. Below 75% is highlighted.</p>`;
-
-  document.getElementById('bw-qr2').addEventListener('click', () => openQrPresenter(getStoredUser(), { batchId: BW.batchId }));
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   document.querySelectorAll('[data-bw-view]').forEach((btn) => btn.addEventListener('click', () => { BW.view = btn.dataset.bwView; renderBwAttendance(); }));
   document.getElementById('bw-month').addEventListener('change', (e) => { BW.month = e.target.value || today.slice(0, 7); drawRegister(); });
 
@@ -458,11 +390,7 @@ async function renderBwAttendance() {
     const days = bwDateRange(from, to);
     const hol = new Map(data.holidays.map((h) => [h.holiday_date, h.title]));
     const wd = new Set(data.working);
-<<<<<<< HEAD
     const canFix = bwCan().mark;
-=======
-    const canFix = isManagerRole(getStoredUser());
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
     const cell = (s, d) => {
       if (d > today) return '<td class="fut"></td>';
       if (bwIsSunday(d)) return '<td class="c-S">S</td>';
@@ -679,14 +607,9 @@ async function renderBwLearning() {
     const sel = document.getElementById('ae-batch');
     if (sel) sel.value = b.batch_id;
   };
-<<<<<<< HEAD
   if (!bwCan().manage) { document.getElementById('bwl-new').remove(); document.getElementById('bwl-quiz').remove(); }
   document.getElementById('bwl-new')?.addEventListener('click', () => newAsg('Assignment'));
   document.getElementById('bwl-quiz')?.addEventListener('click', () => newAsg('Quiz'));
-=======
-  document.getElementById('bwl-new').addEventListener('click', () => newAsg('Assignment'));
-  document.getElementById('bwl-quiz').addEventListener('click', () => newAsg('Quiz'));
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   document.getElementById('bwl-csv')?.addEventListener('click', () => {
     const out = [[`Marks sheet — ${b.batch_name}`], [], ['Sr No', 'Roll No', 'Student Name', ...scored.map((a) => `${a.title} (/${Number(a.total_marks) || 0})`), 'Total', 'Max', 'Percentage']];
     sheetRows.forEach((r, i) => out.push([i + 1, r.s.enrollment_no || '', fullName(r.s), ...scored.map((a) => {
@@ -820,7 +743,6 @@ async function openAddStudent(presetBatchId, onDone) {
     }
   });
 }
-<<<<<<< HEAD
 
 
 // ===========================================
@@ -868,5 +790,3 @@ async function openMyBatch(batchId) {
   if (!(BATCH_CACHE || []).find((b) => b.batch_id === batchId)) await loadMentorData(getStoredUser());
   openBatchWorkspace(batchId, 'overview');
 }
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381

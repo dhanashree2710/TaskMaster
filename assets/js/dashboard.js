@@ -4,10 +4,7 @@ const MODULES = [
   { id: 'page-leave', label: 'Leave', icon: 'fa-regular fa-calendar-check', group: 'Work' },
   { id: 'page-reports', label: 'Reports', icon: 'fa-solid fa-chart-column', group: 'Work' },
   { id: 'page-assignments', label: 'Assignments', icon: 'fa-solid fa-book-open-reader', group: 'Learning' },
-<<<<<<< HEAD
   { id: 'page-my-batches', label: 'My Batches', icon: 'fa-solid fa-chalkboard-user', requiresMentor: true, group: 'Learning' },
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   { id: 'page-employees', label: 'Employees', icon: 'fa-solid fa-id-badge', requiresManage: true, group: 'People' },
   { id: 'page-interns', label: 'Interns & Batches', icon: 'fa-solid fa-user-graduate', requiresManage: true, group: 'People' },
   { id: 'register.html', label: 'Register User', icon: 'fa-solid fa-user-plus', external: true, requiresRegister: true, group: 'People' },
@@ -216,7 +213,6 @@ async function loadHomeWidgets(profile, today) {
     body.innerHTML = '<p class="text-secondary mb-0">Assignments will appear here once the learning SQL patch is installed.</p>';
   }
 
-<<<<<<< HEAD
   // Batches this person mentors (any staff role)
   const mentorOf = (currentProfile && currentProfile.mentorOf) || [];
   if (mentorOf.length) {
@@ -242,8 +238,6 @@ async function loadHomeWidgets(profile, today) {
     }
   }
 
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   // My batch (interns)
   if (profile.role === 'Intern') {
     try {
@@ -274,7 +268,6 @@ async function loadHomeWidgets(profile, today) {
   }
 }
 
-<<<<<<< HEAD
 // Opens a batch from the home screen in whichever page this user can use.
 function openMentoredBatch(batchId) {
   const p = currentProfile || getStoredUser();
@@ -287,8 +280,6 @@ function openMentoredBatch(batchId) {
   }
 }
 
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
 function homeAssignmentRow(x, badge) {
   const due = x.due_date ? fmtDateTime(x.due_date) : 'No due date';
   return `<div class="home-asg" data-home-asg="${x.assignment_id}">
@@ -857,10 +848,7 @@ async function initAllModules(profile) {
     ['page-leave', 'initLeave', true],
     ['page-reports', 'initReports', true],
     ['page-assignments', 'initAssignments', true],
-<<<<<<< HEAD
     ['page-my-batches', 'initMyBatches', isMentorOnly(profile)],
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
     ['page-wall', 'initWall', true],
     ['page-chat', 'initChat', true],
     ['page-meetings', 'initMeetings', true],
@@ -923,24 +911,18 @@ function navItemsFor(profile) {
   return MODULES.filter((m) => {
     if (m.requiresAdmin) return roleMeta.isAdmin;
     if (m.requiresRegister) return canRegisterUsers(profile);
-<<<<<<< HEAD
     if (m.requiresMentor) return isMentorOnly(profile);
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
     if (m.requiresManage) return roleMeta.canManageTeam;
     return true;
   });
 }
 
-<<<<<<< HEAD
 // A non-manager who has been assigned as mentor of at least one batch.
 function isMentorOnly(profile) {
   const roleMeta = ROLE_LABELS[profile.role] || ROLE_LABELS.Employee;
   return !roleMeta.canManageTeam && profile.role !== 'Intern' && (profile.mentorOf || []).length > 0;
 }
 
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
 function renderNav(profile) {
   const nav = document.getElementById('sidebar-nav');
   const link = (item, active) => `
@@ -1001,10 +983,7 @@ function renderModuleSections(profile) {
     'page-leave': 'renderLeaveSection',
     'page-reports': 'renderReportsSection',
     'page-assignments': 'renderAssignmentsSection',
-<<<<<<< HEAD
     'page-my-batches': 'renderMyBatchesSection',
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
     'page-wall': 'renderWallSection',
     'page-chat': 'renderChatSection',
     'page-meetings': 'renderMeetingsSection',

@@ -666,10 +666,7 @@ async function openAssignmentManager(id) {
     document.querySelectorAll('#modal-asg-man [data-am-tab]').forEach((x) => x.classList.toggle('active', x === t));
     document.querySelectorAll('#modal-asg-man .tm-tab-panel').forEach((p) => p.classList.toggle('active', p.id === `am-panel-${t.dataset.amTab}`));
   }));
-<<<<<<< HEAD
   if (!isManagerRole(getStoredUser())) document.getElementById('am-edit').style.display = 'none'; // mentors grade, managers edit
-=======
->>>>>>> 3e563af12ad87a828f24b680d1951b23b7571381
   document.getElementById('am-edit').addEventListener('click', () => openAssignmentEditor(id));
   document.getElementById('am-remind')?.addEventListener('click', async () => {
     await notifyUsers(missing, `Reminder: ${a.title}`, a.due_date ? `Please submit before ${fmtDateTime(a.due_date)}.` : 'Please submit your work.', 'page-assignments');

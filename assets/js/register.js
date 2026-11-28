@@ -133,6 +133,16 @@ async function populateLookups() {
 
   document.getElementById("manager").innerHTML = userOptions;
   document.getElementById("mentor").innerHTML = userOptions;
+
+  // Batches (needs supabase/patch_batches_assignments_qr.sql)
+  try {
+    const batches = await fetchBatches();
+    const sel = document.getElementById("batch");
+    if (sel) {
+      sel.innerHTML = '<option value="">No batch</option>' +
+        batches.map((b) => `<option value="${b.batch_id}">${escapeHtml(b.batch_name)}</option>`).join("");
+    }
+  } catch (e) { /* optional */ }
 }
 
 function val(id) {
@@ -176,7 +186,14 @@ console.log("Selected Role:", role);
       status: 'Active',
     };
 
-    const { error } = await sb.from('interns').insert(internPayload);
+    if (val('batch')) internPayload.batch_id = val('batch');
+    if (val('enrollment-no')) internPayload.enrollment_no = val('enrollment-no');
+    let { error } = await sb.from('interns').insert(internPayload);
+    if (error && /batch_id|enrollment_no/.test(error.message || '')) {
+      delete internPayload.batch_id;
+      delete internPayload.enrollment_no;
+      ({ error } = await sb.from('interns').insert(internPayload));
+    }
 
     if (error) throw error;
 

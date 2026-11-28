@@ -16,15 +16,7 @@ function renderInternsSection() {
       <div class="d-flex gap-2 flex-wrap">
         <button class="btn-sm-ghost" id="int-import-btn"><i class="fa-solid fa-file-import"></i> Bulk import</button>
         <button class="btn-sm-ghost" id="int-new-batch-btn"><i class="fa-solid fa-layer-group"></i> New batch</button>
-<<<<<<< HEAD
         <button class="btn-gradient" id="int-add-student-btn"><i class="fa-solid fa-user-plus"></i> Add student</button>
-=======
-<<<<<<< HEAD
-        <button class="btn-gradient" id="int-add-student-btn"><i class="fa-solid fa-user-plus"></i> Add student</button>
-=======
-        <a class="btn-gradient" data-register-only href="register.html"><i class="fa-solid fa-user-plus"></i> Register intern</a>
->>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
->>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
       </div>
     </div>
 
@@ -72,14 +64,7 @@ async function initInterns(profile) {
   document.querySelectorAll('[data-int-tab]').forEach((tab) => tab.addEventListener('click', () => switchInternTab(tab.dataset.intTab)));
   document.getElementById('int-new-batch-btn').addEventListener('click', () => openBatchEditor(null));
   document.getElementById('int-import-btn').addEventListener('click', () => openBulkImport(null));
-<<<<<<< HEAD
   document.getElementById('int-add-student-btn').addEventListener('click', () => openAddStudent(null));
-=======
-<<<<<<< HEAD
-  document.getElementById('int-add-student-btn').addEventListener('click', () => openAddStudent(null));
-=======
->>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
->>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
 
   const { data: mentors } = await sb.from('employees').select('employee_id, user_id, first_name, last_name');
   INT_MENTORS = mentors || [];
@@ -142,15 +127,7 @@ function renderInternTable() {
   if (tc) tc.textContent = INT_CACHE.length;
   const body = document.getElementById('int-table-body');
   if (!rows.length) {
-<<<<<<< HEAD
     body.innerHTML = `<tr class="tm-empty-row"><td colspan="7">${INT_CACHE.length ? 'No interns match these filters.' : 'No interns yet. Use <strong>Add student</strong> for one person or <strong>Bulk import</strong> for a whole class.'}</td></tr>`;
-=======
-<<<<<<< HEAD
-    body.innerHTML = `<tr class="tm-empty-row"><td colspan="7">${INT_CACHE.length ? 'No interns match these filters.' : 'No interns yet. Use <strong>Add student</strong> for one person or <strong>Bulk import</strong> for a whole class.'}</td></tr>`;
-=======
-    body.innerHTML = `<tr class="tm-empty-row"><td colspan="7">${INT_CACHE.length ? 'No interns match these filters.' : 'No interns yet. Use <strong>Bulk import</strong> to add a whole class from Excel/CSV.'}</td></tr>`;
->>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
->>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
     return;
   }
   body.innerHTML = rows
@@ -158,28 +135,12 @@ function renderInternTable() {
       (i) => `
     <tr>
       <td><div class="person-cell">${avatarHtml(fullName(i), i.photo_url)}<div><div class="p-name">${escapeHtml(fullName(i))}</div><div class="p-sub">${escapeHtml(i.email || '')}${i.enrollment_no ? ' · ' + escapeHtml(i.enrollment_no) : ''}</div></div></div></td>
-<<<<<<< HEAD
       <td>${i.batch_id ? `<span class="chip-mini batch-chip" data-int-batch="${i.batch_id}" style="cursor:pointer;" title="Open batch">${escapeHtml(batchName(i.batch_id) || 'Batch')}</span>` : '<span class="text-secondary">—</span>'}</td>
-=======
-<<<<<<< HEAD
-      <td>${i.batch_id ? `<span class="chip-mini batch-chip" data-int-batch="${i.batch_id}" style="cursor:pointer;" title="Open batch">${escapeHtml(batchName(i.batch_id) || 'Batch')}</span>` : '<span class="text-secondary">—</span>'}</td>
-=======
-      <td>${i.batch_id ? `<span class="chip-mini batch-chip">${escapeHtml(batchName(i.batch_id) || 'Batch')}</span>` : '<span class="text-secondary">—</span>'}</td>
->>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
->>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
       <td>${escapeHtml(i.college || '-')}</td>
       <td>${i.mentor_row ? escapeHtml(fullName(i.mentor_row)) : '-'}</td>
       <td>${fmtDate(i.start_date)} &rarr; ${fmtDate(i.end_date)}</td>
       <td><span class="badge-soft ${statusBadgeClass(i.status)}">${escapeHtml(i.status)}</span></td>
-<<<<<<< HEAD
       <td class="text-nowrap"><button class="icon-btn-sm" data-int-view="${i.intern_id}" title="Edit details"><i class="fa-solid fa-pen"></i></button></td>
-=======
-<<<<<<< HEAD
-      <td class="text-nowrap"><button class="icon-btn-sm" data-int-view="${i.intern_id}" title="Edit details"><i class="fa-solid fa-pen"></i></button></td>
-=======
-      <td><button class="icon-btn-sm" data-int-view="${i.intern_id}" title="Open"><i class="fa-solid fa-eye"></i></button></td>
->>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
->>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
     </tr>`
     )
     .join('');
@@ -211,19 +172,10 @@ async function openInternDetail(id, onSaved) {
           <div class="field"><label>Phone</label><input type="text" class="form-control-glass" style="padding-left:1rem;" id="id-phone" value="${escapeHtml(i.phone || '')}" ${canEdit ? '' : 'disabled'} /></div>
         </div>
         <div class="field-row">
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
->>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
           <div class="field"><label>Gender</label><select class="form-control-glass" id="id-gender" ${canEdit ? '' : 'disabled'}>${['', 'Male', 'Female', 'Other'].map((g) => `<option value="${g}" ${(i.gender || '') === g ? 'selected' : ''}>${g || '—'}</option>`).join('')}</select></div>
           <div class="field"><label>Date of birth</label><input type="date" class="form-control-glass" style="padding-left:1rem;" id="id-dob" value="${i.dob || ''}" ${canEdit ? '' : 'disabled'} /></div>
         </div>
         <div class="field-row">
-<<<<<<< HEAD
-=======
-=======
->>>>>>> 69c6757982b261af7db05362e0211f6764fb1b29
->>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
           <div class="field"><label>Batch</label>
             <select class="form-control-glass" id="id-batch" ${canEdit ? '' : 'disabled'}>
               <option value="">No batch</option>

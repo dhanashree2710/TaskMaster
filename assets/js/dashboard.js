@@ -801,7 +801,6 @@ function renderRecentActivity(rows) {
 async function initAllModules(profile) {
   const roleMeta = ROLE_LABELS[profile.role] || ROLE_LABELS.Employee;
   const initializers = [
-<<<<<<< HEAD
     ['page-tasks', 'initTasks', true],
     ['page-employees', 'initEmployees', roleMeta.canManageTeam],
     ['page-interns', 'initInterns', roleMeta.canManageTeam],
@@ -814,20 +813,6 @@ async function initAllModules(profile) {
     ['page-meetings', 'initMeetings', true],
     ['page-admin', 'initAdmin', roleMeta.canManageTeam],
     ['page-settings', 'initSettings', true],
-=======
-    ['page-tasks', initTasks, true],
-    ['page-employees', initEmployees, roleMeta.canManageTeam],
-    ['page-interns', initInterns, roleMeta.canManageTeam],
-    ['page-attendance', initAttendance, true],
-    ['page-leave', initLeave, true],
-    ['page-reports', initReports, true],
-    ['page-assignments', initAssignments, true],
-    ['page-wall', initWall, true],
-    ['page-chat', initChat, true],
-    ['page-meetings', initMeetings, true],
-    ['page-admin', initAdmin, roleMeta.canManageTeam],
-    ['page-settings', initSettings, true],
->>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
   ];
   for (const [sectionId, fn, allowed] of initializers) {
     if (!allowed || !document.getElementById(sectionId)) continue;
@@ -943,7 +928,6 @@ function renderModuleSections(profile) {
   // Look renderers up by name so one module file that failed to load
   // (syntax error, missing file) can't crash the whole dashboard.
   const renderers = {
-<<<<<<< HEAD
     'page-tasks': 'renderTasksSection',
     'page-employees': 'renderEmployeesSection',
     'page-interns': 'renderInternsSection',
@@ -964,20 +948,6 @@ function renderModuleSections(profile) {
       console.error(`Could not render ${id}`, err);
       return `<div class="glass-card p-3"><h3>This section failed to load</h3><p class="mt-2">${escapeHtml(err.message || String(err))}</p></div>`;
     }
-=======
-    'page-tasks': renderTasksSection,
-    'page-employees': renderEmployeesSection,
-    'page-interns': renderInternsSection,
-    'page-attendance': renderAttendanceSection,
-    'page-leave': renderLeaveSection,
-    'page-reports': renderReportsSection,
-    'page-assignments': renderAssignmentsSection,
-    'page-wall': renderWallSection,
-    'page-chat': renderChatSection,
-    'page-meetings': renderMeetingsSection,
-    'page-admin': renderAdminSection,
-    'page-settings': renderSettingsSection,
->>>>>>> 1822377c35e2aa69c55e83a17df6ee22462beefa
   };
 
   root.innerHTML = MODULES.filter((m) => !m.external)

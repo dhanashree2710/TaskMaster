@@ -1,12 +1,23 @@
 {
-  "name": "TaskMaster",
+  "name": "TaskMaster — Work, Learning & Attendance",
   "short_name": "TaskMaster",
-  "start_url": "dashboard.html",
+  "description": "Tasks, QR attendance, assignments and quizzes for your team and interns.",
+  "id": "./dashboard.html",
+  "start_url": "./dashboard.html?source=pwa",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#12142b",
-  "theme_color": "#6e78ff",
+  "orientation": "portrait-primary",
+  "background_color": "#0e0f24",
+  "theme_color": "#4f46e5",
+  "categories": ["productivity", "education", "business"],
   "icons": [
-    { "src": "assets/img/logo.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "assets/img/logo.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "assets/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Scan attendance QR", "short_name": "Scan QR", "url": "./dashboard.html#attendance", "icons": [{ "src": "assets/img/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "My assignments", "short_name": "Assignments", "url": "./dashboard.html#assignments", "icons": [{ "src": "assets/img/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Tasks", "url": "./dashboard.html#tasks", "icons": [{ "src": "assets/img/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

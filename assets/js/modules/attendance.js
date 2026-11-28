@@ -26,7 +26,9 @@ function renderAttendanceSection() {
       <div class="d-flex gap-2">
         <button class="btn-sm-ghost" id="att-download-btn" style="display:none;"><i class="fa-solid fa-download"></i> Download CSV</button>
         <button class="btn-sm-ghost" id="att-add-record-btn" style="display:none;"><i class="fa-solid fa-plus"></i> Add record</button>
-        <button class="btn-gradient" id="att-checkin-btn"><i class="fa-solid fa-fingerprint"></i> Check in</button>
+        <button class="btn-sm-ghost" id="att-qr-show-btn" style="display:none;"><i class="fa-solid fa-qrcode"></i> Show attendance QR</button>
+        <button class="btn-gradient" id="att-qr-scan-btn"><i class="fa-solid fa-camera"></i> Scan QR</button>
+        <button class="btn-sm-ghost" id="att-checkin-btn"><i class="fa-solid fa-fingerprint"></i> Check in</button>
         <button class="btn-sm-ghost" id="att-checkout-btn" style="display:none;">Check out</button>
       </div>
     </div>
@@ -80,6 +82,12 @@ async function initAttendance(profile) {
   const canManage = roleMeta.canManageTeam;
 
   document.getElementById('att-checkin-btn').addEventListener('click', () => checkIn(profile));
+  document.getElementById('att-qr-scan-btn').addEventListener('click', () => openQrScanner(profile));
+  if (canManage) {
+    const showBtn = document.getElementById('att-qr-show-btn');
+    showBtn.style.display = '';
+    showBtn.addEventListener('click', () => openQrPresenter(profile));
+  }
   document.getElementById('att-checkout-btn').addEventListener('click', () => checkOut(profile));
 
   ['att-filter-from', 'att-filter-to', 'att-filter-status', 'att-filter-user'].forEach((id) => {
@@ -214,7 +222,7 @@ function renderAttendanceTable() {
       <td>${a.check_in ? fmtDateTime(a.check_in) : '-'}</td>
       <td>${a.check_out ? fmtDateTime(a.check_out) : '-'}</td>
       <td>${a.working_hours ? a.working_hours + 'h' : '-'}</td>
-      <td><span class="badge-soft ${statusBadgeClass(a.status)}">${escapeHtml(a.status || '-')}</span></td>
+      <td><span class="badge-soft ${statusBadgeClass(a.status)}">${escapeHtml(a.status || '-')}</span>${a.marked_via === 'QR' ? ' <span class="via-qr" title="Marked by QR scan"><i class="fa-solid fa-qrcode"></i></span>' : ''}</td>
       ${canManage ? `<td><button class="icon-btn-sm" data-att-edit="${a.attendance_id}" title="Edit"><i class="fa-solid fa-pen"></i></button></td>` : ''}
     </tr>`
     )
@@ -312,13 +320,15 @@ function downloadMonthlyAttendanceSheet() {
   URL.revokeObjectURL(url);
 }
 
+function isLateNow() {
+  const { hour, minute } = officeNowClock();
+  return hour * 60 + minute > LATE_AFTER_HOUR * 60 + LATE_AFTER_MINUTE;
+}
+
 async function checkIn(profile) {
   const now = new Date();
-
-  const lateTime = new Date(now);
-  lateTime.setHours(LATE_AFTER_HOUR, LATE_AFTER_MINUTE, 0, 0);
-
-  const isLate = now > lateTime;
+  // Compare against office (IST) wall-clock time, not the device's own timezone.
+  const isLate = isLateNow();
 
   const { error } = await sb.from('attendance').insert({
     user_id: profile.user_id,

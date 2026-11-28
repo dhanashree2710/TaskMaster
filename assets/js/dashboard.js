@@ -1,16 +1,18 @@
 const MODULES = [
-  { id: 'page-tasks', label: 'Tasks', icon: 'fa-solid fa-list-check', requiresManage: false },
-  { id: 'register.html', label: 'Register User', icon: 'fa-solid fa-user-plus', external: true, requiresRegister: true },
-  { id: 'page-employees', label: 'Employees', icon: 'fa-solid fa-id-badge', requiresManage: true },
-  { id: 'page-interns', label: 'Interns', icon: 'fa-solid fa-user-graduate', requiresManage: true },
-  { id: 'page-attendance', label: 'Attendance', icon: 'fa-solid fa-fingerprint', requiresManage: false },
-  { id: 'page-leave', label: 'Leave', icon: 'fa-regular fa-calendar-check', requiresManage: false },
-  { id: 'page-reports', label: 'Reports', icon: 'fa-solid fa-chart-column', requiresManage: false },
-  { id: 'page-wall', label: 'Wall', icon: 'fa-solid fa-layer-group', requiresManage: false },
-  { id: 'page-chat', label: 'Chat', icon: 'fa-regular fa-comment-dots', requiresManage: false },
-  { id: 'page-meetings', label: 'Meetings', icon: 'fa-solid fa-video', requiresManage: false },
-  { id: 'page-admin', label: 'Admin Panel', icon: 'fa-solid fa-user-shield', requiresManage: true },
-  { id: 'page-settings', label: 'Settings', icon: 'fa-solid fa-gear', requiresManage: false },
+  { id: 'page-tasks', label: 'Tasks', icon: 'fa-solid fa-list-check', group: 'Work' },
+  { id: 'page-attendance', label: 'Attendance', icon: 'fa-solid fa-qrcode', group: 'Work' },
+  { id: 'page-leave', label: 'Leave', icon: 'fa-regular fa-calendar-check', group: 'Work' },
+  { id: 'page-reports', label: 'Reports', icon: 'fa-solid fa-chart-column', group: 'Work' },
+  { id: 'page-assignments', label: 'Assignments', icon: 'fa-solid fa-book-open-reader', group: 'Learning' },
+  { id: 'page-my-batches', label: 'My Batches', icon: 'fa-solid fa-chalkboard-user', requiresMentor: true, group: 'Learning' },
+  { id: 'page-employees', label: 'Employees', icon: 'fa-solid fa-id-badge', requiresManage: true, group: 'People' },
+  { id: 'page-interns', label: 'Interns & Batches', icon: 'fa-solid fa-user-graduate', requiresManage: true, group: 'People' },
+  { id: 'register.html', label: 'Register User', icon: 'fa-solid fa-user-plus', external: true, requiresRegister: true, group: 'People' },
+  { id: 'page-wall', label: 'Wall', icon: 'fa-solid fa-layer-group', group: 'Connect' },
+  { id: 'page-chat', label: 'Chat', icon: 'fa-regular fa-comment-dots', group: 'Connect' },
+  { id: 'page-meetings', label: 'Meetings', icon: 'fa-solid fa-video', group: 'Connect' },
+  { id: 'page-admin', label: 'Admin Panel', icon: 'fa-solid fa-user-shield', requiresManage: true, group: 'System' },
+  { id: 'page-settings', label: 'Settings', icon: 'fa-solid fa-gear', group: 'System' },
 ];
 
 let currentProfile = null;
@@ -20,6 +22,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!auth) return;
 
   currentProfile = auth.profile || { user_name: 'User', role: 'Employee' };
+  // Staff who mentor a batch get a "My Batches" page even without manager rights.
+  try { currentProfile.mentorOf = await fetchMentoredBatches(currentProfile.user_id); } catch (_) { currentProfile.mentorOf = []; }
 
   renderUserChrome(currentProfile);
   applyChromeAvatar(currentProfile);
@@ -29,6 +33,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   wireNavigation();
   wireSidebarToggle();
   wireLogout();
+  openInitialPage();
+  if (typeof handlePendingQrLink === 'function') handlePendingQrLink(currentProfile);
   await loadDashboardHome(currentProfile);
   await initNotifications(currentProfile);
   await initAllModules(currentProfile);
@@ -38,6 +44,9 @@ async function loadDashboardHome(profile) {
   const roleMeta = ROLE_LABELS[profile.role] || ROLE_LABELS.Employee;
   const canManage = roleMeta.canManageTeam;
   const today = officeTodayStr ? officeTodayStr() : new Date().toISOString().slice(0, 10);
+
+  renderHomeActions(profile);
+  loadHomeWidgets(profile, today).catch((e) => console.warn('home widgets', e));
 
   try {
     let taskQuery = sb.from('tasks').select('status, assigned_to, due_date, progress');
@@ -87,6 +96,197 @@ async function loadDashboardHome(profile) {
   if (canManage) {
     await loadEmployeePerformanceBoard(profile, today);
   }
+}
+
+// ---------- Home: role-aware hero actions + quick actions ----------
+function renderHomeActions(profile) {
+  const manager = isManagerRole(profile);
+  const hero = document.getElementById('home-actions');
+  const quick = document.getElementById('home-quick');
+  const btn = (attrs, icon, label, cls = 'btn-sm-ghost') => `<button class="${cls}" ${attrs}><i class="${icon}"></i> ${label}</button>`;
+  if (hero) {
+    hero.innerHTML = manager
+      ? btn('data-home-act="qr-present"', 'fa-solid fa-qrcode', 'Show attendance QR', 'btn-gradient') +
+        btn('data-home-act="new-assignment"', 'fa-solid fa-plus', 'New assignment') +
+        btn('data-home-act="import"', 'fa-solid fa-file-import', 'Import students')
+      : btn('data-home-act="qr-scan"', 'fa-solid fa-camera', 'Scan QR to check in', 'btn-gradient') +
+        btn('data-nav="page-assignments"', 'fa-solid fa-book-open-reader', 'My assignments') +
+        btn('data-nav="page-reports"', 'fa-solid fa-file-pen', 'Daily report');
+  }
+  if (quick) {
+    const items = manager
+      ? [['page-tasks', 'fa-solid fa-plus', 'New task'], ['act:qr-present', 'fa-solid fa-qrcode', 'QR attendance'], ['act:new-quiz', 'fa-solid fa-circle-question', 'Upload quiz'],
+         ['act:import', 'fa-solid fa-file-import', 'Import students'], ['act:batches', 'fa-solid fa-layer-group', 'Batches'], ['page-reports', 'fa-solid fa-chart-column', 'Reports']]
+      : [['act:qr-scan', 'fa-solid fa-qrcode', 'Scan QR'], ['page-assignments', 'fa-solid fa-book-open-reader', 'Assignments'], ['page-tasks', 'fa-solid fa-list-check', 'My tasks'],
+         ['page-reports', 'fa-solid fa-file-pen', 'Daily report'], ['page-leave', 'fa-regular fa-calendar-check', 'Apply leave'], ['act:install', 'fa-solid fa-mobile-screen-button', 'Get the app']];
+    quick.innerHTML = items.map(([target, icon, label]) => target.startsWith('act:')
+      ? `<a class="quick-tile" data-home-act="${target.slice(4)}"><i class="${icon}"></i><span>${label}</span></a>`
+      : `<a class="quick-tile" data-nav="${target}"><i class="${icon}"></i><span>${label}</span></a>`).join('');
+  }
+  if (!document.body.dataset.homeWired) {
+    document.body.dataset.homeWired = '1';
+    document.body.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-home-act]');
+      if (!a) return;
+      const act = a.dataset.homeAct;
+      const p = currentProfile || getStoredUser();
+      if (act === 'qr-scan') openQrScanner(p);
+      else if (act === 'qr-present') openQrPresenter(p);
+      else if (act === 'install') openInstallDialog();
+      else if (act === 'new-assignment' || act === 'new-quiz') { navigateTo('page-assignments'); openAssignmentEditor(null, act === 'new-quiz' ? 'Quiz' : 'Assignment'); }
+      else if (act === 'import') { navigateTo('page-interns'); openBulkImport(null); }
+      else if (act === 'batches') { navigateTo('page-interns'); switchInternTab('batches'); }
+    });
+  }
+}
+
+async function loadHomeWidgets(profile, today) {
+  const manager = isManagerRole(profile);
+  const dateEl = document.getElementById('home-date');
+  if (dateEl) dateEl.textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: OFFICE_TIMEZONE });
+
+  // Today's attendance card
+  const statusEl = document.getElementById('home-att-status');
+  const detailEl = document.getElementById('home-att-detail');
+  try {
+    const { data } = await sb.from('attendance').select('*').eq('user_id', profile.user_id).eq('attendance_date', today).limit(1);
+    const a = (data || [])[0];
+    if (!a) {
+      statusEl.innerHTML = '<span class="ht-dot off"></span> Not checked in';
+      detailEl.innerHTML = '<button class="btn-sm-gradient" data-home-act="qr-scan"><i class="fa-solid fa-qrcode"></i> Scan QR</button> <button class="btn-sm-ghost" data-nav="page-attendance">Check in manually</button>';
+    } else if (!a.check_out) {
+      statusEl.innerHTML = `<span class="ht-dot on"></span> ${escapeHtml(a.status === 'Late' ? 'Checked in · Late' : 'Checked in')}`;
+      detailEl.innerHTML = `Since <strong>${fmtDateTime(a.check_in)}</strong>${a.marked_via === 'QR' ? ' · <i class="fa-solid fa-qrcode"></i> QR' : ''}`;
+    } else {
+      statusEl.innerHTML = '<span class="ht-dot done"></span> Day complete';
+      detailEl.innerHTML = `${fmtDateTime(a.check_in)} → ${fmtDateTime(a.check_out)} · <strong>${a.working_hours || 0}h</strong>`;
+    }
+  } catch (e) {
+    statusEl.textContent = '—';
+  }
+
+  // Assignments due soon (students/employees) or awaiting review (managers)
+  const body = document.getElementById('home-learning-body');
+  const statEl = document.getElementById('stat-assignments');
+  try {
+    const { data: asg, error } = await sb.from('assignments').select('*').order('due_date', { ascending: true, nullsFirst: false });
+    if (error) throw error;
+    let me = null;
+    if (profile.role === 'Intern') me = await fetchMyInternRow(profile.user_id);
+    if (manager) {
+      document.getElementById('home-learning-title').textContent = 'Assignments & quizzes';
+      document.getElementById('stat-assignments-label').textContent = 'Published assignments';
+      const pub = (asg || []).filter((x) => x.status === 'Published');
+      statEl.textContent = pub.length;
+      const ids = pub.map((x) => x.assignment_id);
+      const { data: subs } = ids.length ? await sb.from('assignment_submissions').select('assignment_id, status, answers').in('assignment_id', ids) : { data: [] };
+      const toGrade = {};
+      (subs || []).forEach((x) => { if (x.status === 'Submitted' || x.status === 'Late') toGrade[x.assignment_id] = (toGrade[x.assignment_id] || 0) + 1; });
+      const list = pub.slice(0, 5);
+      body.innerHTML = list.length ? list.map((x) => homeAssignmentRow(x, toGrade[x.assignment_id] ? `<span class="badge-soft warning">${toGrade[x.assignment_id]} to grade</span>` : '<span class="badge-soft success">Up to date</span>')).join('')
+        : '<div class="home-empty"><i class="fa-solid fa-book-open"></i><p>No assignments yet. Create one or upload a quiz file.</p><button class="btn-sm-gradient" data-home-act="new-assignment">New assignment</button></div>';
+    } else {
+      const visible = (asg || []).filter((x) => {
+        if (x.status !== 'Published') return false;
+        if (x.audience === 'Everyone') return true;
+        if (profile.role === 'Intern') return x.audience === 'All Interns' || (x.audience === 'Batch' && me && me.batch_id === x.batch_id);
+        return x.audience === 'All Employees';
+      });
+      const { data: mine } = await sb.from('assignment_submissions').select('assignment_id, answers, status').eq('user_id', profile.user_id);
+      // A quiz row without answers is an attempt still in progress — still "to do".
+      const quizIds = new Set(visible.filter((v) => v.type === 'Quiz').map((v) => v.assignment_id));
+      const done = new Set((mine || []).filter((x) => !(quizIds.has(x.assignment_id) && !x.answers)).map((x) => x.assignment_id));
+      const todo = visible.filter((x) => !done.has(x.assignment_id));
+      statEl.textContent = todo.length;
+      body.innerHTML = todo.length ? todo.slice(0, 5).map((x) => {
+        const overdue = x.due_date && new Date(x.due_date) < new Date();
+        return homeAssignmentRow(x, `<span class="badge-soft ${overdue ? 'danger' : 'warning'}">${overdue ? 'Overdue' : 'To do'}</span>`);
+      }).join('') : '<div class="home-empty"><i class="fa-solid fa-champagne-glasses"></i><p>You are all caught up — nothing due right now.</p></div>';
+    }
+    body.querySelectorAll('[data-home-asg]').forEach((r) => r.addEventListener('click', () => {
+      navigateTo('page-assignments');
+      const id = r.dataset.homeAsg;
+      setTimeout(() => (manager ? openAssignmentManager(id) : openAssignmentForStudent(id)), 50);
+    }));
+  } catch (e) {
+    statEl.textContent = '–';
+    body.innerHTML = '<p class="text-secondary mb-0">Assignments will appear here once the learning SQL patch is installed.</p>';
+  }
+
+  // Batches this person mentors (any staff role)
+  const mentorOf = (currentProfile && currentProfile.mentorOf) || [];
+  if (mentorOf.length) {
+    const card = document.getElementById('home-mentor');
+    if (card) {
+      const ids = mentorOf.map((b) => b.batch_id);
+      const { data: studs } = await sb.from('interns').select('user_id, batch_id').in('batch_id', ids);
+      const uids = (studs || []).map((x) => x.user_id).filter(Boolean);
+      const { data: att } = uids.length ? await sb.from('attendance').select('user_id, status').in('user_id', uids).eq('attendance_date', today) : { data: [] };
+      const here = new Set((att || []).filter((a) => a.status !== 'Absent').map((a) => a.user_id));
+      card.style.display = '';
+      card.innerHTML = `
+        <div class="hc-head"><h3><i class="fa-solid fa-chalkboard-user"></i> Batches you mentor</h3></div>
+        ${mentorOf.map((b) => {
+          const members = (studs || []).filter((x) => x.batch_id === b.batch_id);
+          const present = members.filter((x) => here.has(x.user_id)).length;
+          return `<div class="home-asg" data-home-batch="${b.batch_id}">
+            <div class="batch-badge" style="width:38px;height:38px;border-radius:11px;font-size:0.7rem;">${escapeHtml(typeof batchInitials === 'function' ? batchInitials(b) : 'B')}</div>
+            <div class="ha-main"><strong>${escapeHtml(b.batch_name)}</strong><small>${members.length} students · ${present} present today</small></div>
+            <i class="fa-solid fa-chevron-right text-secondary"></i></div>`;
+        }).join('')}`;
+      card.querySelectorAll('[data-home-batch]').forEach((r) => r.addEventListener('click', () => openMentoredBatch(r.dataset.homeBatch)));
+    }
+  }
+
+  // My batch (interns)
+  if (profile.role === 'Intern') {
+    try {
+      const me = await fetchMyInternRow(profile.user_id);
+      if (me && me.batch_id) {
+        const { data: b } = await sb.from('intern_batches').select('*').eq('batch_id', me.batch_id).maybeSingle();
+        if (b) {
+          const { count } = await sb.from('interns').select('intern_id', { count: 'exact', head: true }).eq('batch_id', b.batch_id);
+          let mentor = '';
+          if (b.mentor_id) { const { data: mu } = await sb.from('users').select('user_name').eq('user_id', b.mentor_id).maybeSingle(); mentor = mu?.user_name || ''; }
+          const card = document.getElementById('home-batch');
+          card.style.display = '';
+          card.innerHTML = `
+            <div class="hc-head"><h3><i class="fa-solid fa-layer-group"></i> My batch</h3></div>
+            <div class="my-batch">
+              <div class="batch-badge">${escapeHtml(typeof batchInitials === 'function' ? batchInitials(b) : (b.batch_name || 'B').slice(0, 2).toUpperCase())}</div>
+              <div><strong>${escapeHtml(b.batch_name)}</strong><small>${escapeHtml(b.program || '')}</small></div>
+            </div>
+            <div class="my-batch-meta">
+              <span><i class="fa-regular fa-calendar"></i> ${b.start_date ? fmtDate(b.start_date) : '—'} → ${b.end_date ? fmtDate(b.end_date) : '—'}</span>
+              ${mentor ? `<span><i class="fa-solid fa-chalkboard-user"></i> ${escapeHtml(mentor)}</span>` : ''}
+              <span><i class="fa-solid fa-users"></i> ${count ?? '—'} classmates</span>
+              ${me.enrollment_no ? `<span><i class="fa-solid fa-id-card"></i> ${escapeHtml(me.enrollment_no)}</span>` : ''}
+            </div>`;
+        }
+      }
+    } catch (e) { /* batches patch not installed */ }
+  }
+}
+
+// Opens a batch from the home screen in whichever page this user can use.
+function openMentoredBatch(batchId) {
+  const p = currentProfile || getStoredUser();
+  if (isManagerRole(p)) {
+    navigateTo('page-interns');
+    openBatchWorkspace(batchId, 'overview');
+  } else {
+    navigateTo('page-my-batches');
+    openMyBatch(batchId);
+  }
+}
+
+function homeAssignmentRow(x, badge) {
+  const due = x.due_date ? fmtDateTime(x.due_date) : 'No due date';
+  return `<div class="home-asg" data-home-asg="${x.assignment_id}">
+    <div class="ha-icon ${x.type === 'Quiz' ? 'quiz' : ''}"><i class="fa-solid ${x.type === 'Quiz' ? 'fa-circle-question' : 'fa-file-pen'}"></i></div>
+    <div class="ha-main"><strong>${escapeHtml(x.title)}</strong><small><i class="fa-regular fa-clock"></i> ${escapeHtml(due)} · ${escapeHtml(x.type)}</small></div>
+    ${badge}
+  </div>`;
 }
 
 async function loadEmployeePerformanceBoard(profile, today) {
@@ -641,22 +841,29 @@ function renderRecentActivity(rows) {
 async function initAllModules(profile) {
   const roleMeta = ROLE_LABELS[profile.role] || ROLE_LABELS.Employee;
   const initializers = [
-    ['page-tasks', initTasks, true],
-    ['page-employees', initEmployees, roleMeta.canManageTeam],
-    ['page-interns', initInterns, roleMeta.canManageTeam],
-    ['page-attendance', initAttendance, true],
-    ['page-leave', initLeave, true],
-    ['page-reports', initReports, true],
-    ['page-wall', initWall, true],
-    ['page-chat', initChat, true],
-    ['page-meetings', initMeetings, true],
-    ['page-admin', initAdmin, roleMeta.canManageTeam],
-    ['page-settings', initSettings, true],
+    ['page-tasks', 'initTasks', true],
+    ['page-employees', 'initEmployees', roleMeta.canManageTeam],
+    ['page-interns', 'initInterns', roleMeta.canManageTeam],
+    ['page-attendance', 'initAttendance', true],
+    ['page-leave', 'initLeave', true],
+    ['page-reports', 'initReports', true],
+    ['page-assignments', 'initAssignments', true],
+    ['page-my-batches', 'initMyBatches', isMentorOnly(profile)],
+    ['page-wall', 'initWall', true],
+    ['page-chat', 'initChat', true],
+    ['page-meetings', 'initMeetings', true],
+    ['page-admin', 'initAdmin', roleMeta.canManageTeam],
+    ['page-settings', 'initSettings', true],
   ];
   for (const [sectionId, fn, allowed] of initializers) {
     if (!allowed || !document.getElementById(sectionId)) continue;
+    const init = window[fn];
+    if (typeof init !== 'function') {
+      console.error(`${fn} is missing — its module file did not load.`);
+      continue;
+    }
     try {
-      await fn(profile);
+      await init(profile);
     } catch (err) {
       console.error(`Failed to initialize ${sectionId}`, err);
     }
@@ -669,8 +876,17 @@ function renderUserChrome(profile) {
   document.getElementById('topbar-avatar').textContent = initials;
   document.getElementById('sidebar-name').textContent = profile.user_name || 'Unnamed user';
   document.getElementById('sidebar-role').textContent = profile.role || 'Employee';
-  document.getElementById('greeting').textContent =
-    `Welcome back, ${(profile.user_name || '').split(' ')[0] || 'there'}`;
+  const { hour } = officeNowClock();
+  const part = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  document.getElementById('greeting').textContent = `${part}, ${(profile.user_name || '').split(' ')[0] || 'there'} 👋`;
+  const sub = document.getElementById('home-sub');
+  if (sub) {
+    sub.textContent = isManagerRole(profile)
+      ? 'Your team at a glance — attendance, tasks, learning and people.'
+      : profile.role === 'Intern'
+        ? 'Check in with the QR code, finish your assignments and keep your daily report up to date.'
+        : 'Check in, keep your tasks moving and submit your daily report.';
+  }
 }
 
 async function applyChromeAvatar(profile) {
@@ -690,51 +906,102 @@ function renderPermissionChrome(profile) {
   });
 }
 
-function renderNav(profile) {
+function navItemsFor(profile) {
   const roleMeta = ROLE_LABELS[profile.role] || ROLE_LABELS.Employee;
+  return MODULES.filter((m) => {
+    if (m.requiresAdmin) return roleMeta.isAdmin;
+    if (m.requiresRegister) return canRegisterUsers(profile);
+    if (m.requiresMentor) return isMentorOnly(profile);
+    if (m.requiresManage) return roleMeta.canManageTeam;
+    return true;
+  });
+}
+
+// A non-manager who has been assigned as mentor of at least one batch.
+function isMentorOnly(profile) {
+  const roleMeta = ROLE_LABELS[profile.role] || ROLE_LABELS.Employee;
+  return !roleMeta.canManageTeam && profile.role !== 'Intern' && (profile.mentorOf || []).length > 0;
+}
+
+function renderNav(profile) {
   const nav = document.getElementById('sidebar-nav');
-
-  const items = [
-    { id: 'page-dashboard', label: 'Dashboard', icon: 'fa-solid fa-grip', always: true },
-    ...MODULES.filter((m) => {
-      if (m.requiresAdmin) return roleMeta.isAdmin;
-      if (m.requiresRegister) return canRegisterUsers(profile);
-      if (m.requiresManage) return roleMeta.canManageTeam;
-      return true;
-    }),
-  ];
-
-  nav.innerHTML = items
-    .map(
-      (item, i) => `
-      <div class="nav-link-tm ${i === 0 ? 'active' : ''}" ${item.external ? `data-href="${item.id}"` : `data-nav="${item.id}"`}>
+  const link = (item, active) => `
+      <div class="nav-link-tm ${active ? 'active' : ''}" ${item.external ? `data-href="${item.id}"` : `data-nav="${item.id}"`}>
         <i class="${item.icon}"></i>
         <span>${item.label}</span>
-      </div>`
-    )
-    .join('');
+      </div>`;
+  const items = navItemsFor(profile);
+  const groups = [];
+  items.forEach((m) => {
+    let g = groups.find((x) => x.name === m.group);
+    if (!g) groups.push((g = { name: m.group, items: [] }));
+    g.items.push(m);
+  });
+  nav.innerHTML = link({ id: 'page-dashboard', label: 'Home', icon: 'fa-solid fa-house' }, true) +
+    groups.map((g) => `<div class="nav-section-label">${escapeHtml(g.name)}</div>${g.items.map((m) => link(m, false)).join('')}`).join('');
+
+  // Mobile bottom tab bar: the five things people use most on a phone.
+  const bar = document.getElementById('bottom-nav');
+  if (bar) {
+    const manager = isManagerRole(profile);
+    const tabs = [
+      { id: 'page-dashboard', label: 'Home', icon: 'fa-solid fa-house' },
+      { id: 'page-tasks', label: 'Tasks', icon: 'fa-solid fa-list-check' },
+      manager
+        ? { id: 'qr-present', label: 'QR', icon: 'fa-solid fa-qrcode', action: 'qr-present', primary: true }
+        : { id: 'qr-scan', label: 'Scan', icon: 'fa-solid fa-qrcode', action: 'qr-scan', primary: true },
+      { id: 'page-assignments', label: 'Learn', icon: 'fa-solid fa-book-open-reader' },
+      { id: 'more', label: 'More', icon: 'fa-solid fa-bars', action: 'menu' },
+    ];
+    bar.innerHTML = tabs.map((t) => `
+      <button class="bn-item ${t.primary ? 'primary' : ''} ${t.id === 'page-dashboard' ? 'active' : ''}" ${t.action ? `data-bn-action="${t.action}"` : `data-nav="${t.id}"`}>
+        <span class="bn-ico"><i class="${t.icon}"></i></span><span class="bn-label">${t.label}</span>
+      </button>`).join('');
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-bn-action]');
+      if (!b) return;
+      const act = b.dataset.bnAction;
+      if (act === 'menu') {
+        document.getElementById('sidebar').classList.add('open');
+        document.getElementById('sidebar-backdrop').classList.add('show');
+      } else if (act === 'qr-scan' && typeof openQrScanner === 'function') openQrScanner(profile);
+      else if (act === 'qr-present' && typeof openQrPresenter === 'function') openQrPresenter(profile);
+    });
+  }
 }
 
 function renderModuleSections(profile) {
   const root = document.getElementById('module-sections-root');
   const roleMeta = ROLE_LABELS[profile.role] || ROLE_LABELS.Employee;
+  // Look renderers up by name so one module file that failed to load
+  // (syntax error, missing file) can't crash the whole dashboard.
   const renderers = {
-    'page-tasks': renderTasksSection,
-    'page-employees': renderEmployeesSection,
-    'page-interns': renderInternsSection,
-    'page-attendance': renderAttendanceSection,
-    'page-leave': renderLeaveSection,
-    'page-reports': renderReportsSection,
-    'page-wall': renderWallSection,
-    'page-chat': renderChatSection,
-    'page-meetings': renderMeetingsSection,
-    'page-admin': renderAdminSection,
-    'page-settings': renderSettingsSection,
+    'page-tasks': 'renderTasksSection',
+    'page-employees': 'renderEmployeesSection',
+    'page-interns': 'renderInternsSection',
+    'page-attendance': 'renderAttendanceSection',
+    'page-leave': 'renderLeaveSection',
+    'page-reports': 'renderReportsSection',
+    'page-assignments': 'renderAssignmentsSection',
+    'page-my-batches': 'renderMyBatchesSection',
+    'page-wall': 'renderWallSection',
+    'page-chat': 'renderChatSection',
+    'page-meetings': 'renderMeetingsSection',
+    'page-admin': 'renderAdminSection',
+    'page-settings': 'renderSettingsSection',
+  };
+  const safeRender = (id) => {
+    const fn = window[renderers[id]];
+    if (typeof fn !== 'function') return null;
+    try { return fn(); } catch (err) {
+      console.error(`Could not render ${id}`, err);
+      return `<div class="glass-card p-3"><h3>This section failed to load</h3><p class="mt-2">${escapeHtml(err.message || String(err))}</p></div>`;
+    }
   };
 
   root.innerHTML = MODULES.filter((m) => !m.external)
     .map((m) => {
-      const allowed = m.requiresAdmin ? roleMeta.isAdmin : m.requiresManage ? roleMeta.canManageTeam : true;
+      const allowed = m.requiresAdmin ? roleMeta.isAdmin : m.requiresMentor ? isMentorOnly(profile) : m.requiresManage ? roleMeta.canManageTeam : true;
       if (!allowed) {
         return `<section class="page-section" id="${m.id}">
           <div class="coming-soon glass-card">
@@ -744,8 +1011,8 @@ function renderModuleSections(profile) {
           </div>
         </section>`;
       }
-      const renderer = renderers[m.id];
-      const body = typeof renderer === 'function' ? renderer() : `
+      const rendered = safeRender(m.id);
+      const body = rendered !== null ? rendered : `
         <div class="coming-soon glass-card">
           <div class="icon-badge"><i class="${m.icon}"></i></div>
           <h3>${m.label} module</h3>
@@ -754,6 +1021,15 @@ function renderModuleSections(profile) {
       return `<section class="page-section" id="${m.id}">${body}</section>`;
     })
     .join('');
+}
+
+// Open the page named in the URL hash (#assignments, #attendance …) so links,
+// notifications and the installed app's shortcuts land on the right screen.
+function openInitialPage() {
+  const key = (location.hash || '').replace('#', '');
+  if (!key) return;
+  const id = `page-${key}`;
+  if (document.getElementById(id)) navigateTo(id);
 }
 
 function wireNavigation() {
@@ -780,6 +1056,10 @@ function navigateTo(pageId) {
   document.querySelectorAll('.nav-link-tm').forEach((link) => {
     link.classList.toggle('active', link.dataset.nav === pageId);
   });
+  document.querySelectorAll('#bottom-nav [data-nav]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.nav === pageId);
+  });
+  if (section && history.replaceState) history.replaceState(null, '', `#${pageId.replace('page-', '')}`);
 
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebar-backdrop').classList.remove('show');

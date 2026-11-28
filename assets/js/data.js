@@ -234,3 +234,177 @@ document.addEventListener('click', (e) => {
     e.target.classList.remove('show');
   }
 });
+
+// ===========================================
+// Learning / batches / files helpers
+// (used by Assignments, Interns → Batches & bulk import, QR attendance)
+// ===========================================
+const CDN_LIBS = {
+  xlsx: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  qrcode: 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+  qrscanner: 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
+};
+
+function isManagerRole(profile) {
+  return !!(ROLE_LABELS[profile?.role] || {}).canManageTeam;
+}
+
+// Load a third-party script only when a feature needs it.
+const _scriptPromises = {};
+function loadScriptOnce(src, globalName) {
+  if (globalName && window[globalName]) return Promise.resolve(window[globalName]);
+  if (_scriptPromises[src]) return _scriptPromises[src];
+  _scriptPromises[src] = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.onload = () => resolve(globalName ? window[globalName] : true);
+    s.onerror = () => {
+      delete _scriptPromises[src];
+      reject(new Error('Could not load a required library. Check your internet connection.'));
+    };
+    document.head.appendChild(s);
+  });
+  return _scriptPromises[src];
+}
+
+async function fetchBatches() {
+  const { data, error } = await sb.from('intern_batches').select('*').order('created_at', { ascending: false });
+  if (error) {
+    console.warn('intern_batches unavailable (run supabase/patch_batches_assignments_qr.sql)', error);
+    return [];
+  }
+  return data || [];
+}
+
+async function fetchMyInternRow(userId) {
+  const { data } = await sb.from('interns').select('*').eq('user_id', userId).maybeSingle();
+  return data || null;
+}
+
+// Upload any file to a public bucket and return { url, name, path }.
+async function uploadFileToBucket(bucket, file, folder = 'files') {
+  const safe = (file.name || 'file').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80);
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safe}`;
+  const { error } = await sb.storage.from(bucket).upload(path, file, {
+    upsert: false,
+    contentType: file.type || 'application/octet-stream',
+  });
+  if (error) throw new Error(error.message || 'Upload failed');
+  const { data } = sb.storage.from(bucket).getPublicUrl(path);
+  return { url: data.publicUrl, name: file.name, path };
+}
+
+// ---------- CSV / Excel ----------
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const src = String(text || '').replace(/^﻿/, '');
+  // Auto-detect ; or tab separated files (common from Excel in some locales)
+  const firstLine = src.split(/\r?\n/, 1)[0] || '';
+  const sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';'
+    : (firstLine.split('\t').length > firstLine.split(',').length ? '\t' : ',');
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+      } else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === sep) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && src[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+}
+
+function rowsToObjects(matrix) {
+  if (!matrix.length) return [];
+  const header = matrix[0].map((h) => String(h || '').trim());
+  return matrix.slice(1).map((r) => {
+    const o = {};
+    header.forEach((h, i) => { if (h) o[h] = r[i] === undefined || r[i] === null ? '' : String(r[i]).trim(); });
+    return o;
+  });
+}
+
+// Reads .csv, .xlsx or .xls into an array of { Header: value } objects (first sheet).
+async function readSpreadsheetFile(file) {
+  const name = (file.name || '').toLowerCase();
+  if (name.endsWith('.csv') || name.endsWith('.txt') || file.type === 'text/csv') {
+    return rowsToObjects(parseCsv(await file.text()));
+  }
+  if (!/\.(xlsx|xls|xlsm|ods)$/.test(name)) throw new Error('Please upload a .csv, .xlsx or .xls file.');
+  const XLSX = await loadScriptOnce(CDN_LIBS.xlsx, 'XLSX');
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false, dateNF: 'yyyy-mm-dd' });
+  return rowsToObjects(matrix);
+}
+
+// Case/space/underscore-insensitive column lookup: pickCol(row, 'First Name', 'Firstname')
+function normHeader(h) {
+  return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+function pickCol(row, ...names) {
+  if (!row) return '';
+  const keys = Object.keys(row);
+  for (const n of names) {
+    const want = normHeader(n);
+    const k = keys.find((key) => normHeader(key) === want);
+    if (k !== undefined && String(row[k]).trim() !== '') return String(row[k]).trim();
+  }
+  return '';
+}
+
+function toCsv(rows) {
+  return rows
+    .map((r) => r.map((v) => {
+      const s = v === null || v === undefined ? '' : String(v);
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }).join(','))
+    .join('\r\n');
+}
+
+function downloadTextFile(filename, text, mime = 'text/csv;charset=utf-8;') {
+  const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Accepts 2026-07-01, 01/07/2026, 01-07-2026, 1 Jul 2026 → YYYY-MM-DD (or null)
+function normalizeDateInput(v) {
+  const s = String(v || '').trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; // Indian DD/MM/YYYY
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+}
+
+function randomPassword(len = 8) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const buf = new Uint32Array(len);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (n) => chars[n % chars.length]).join('');
+}
+
+// Batches where this user is the mentor (empty if the batches patch isn't installed).
+async function fetchMentoredBatches(userId) {
+  if (!userId) return [];
+  const { data, error } = await sb.from('intern_batches').select('*').eq('mentor_id', userId).order('start_date', { ascending: false });
+  return error ? [] : data || [];
+}

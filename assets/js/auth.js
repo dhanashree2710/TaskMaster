@@ -70,6 +70,11 @@ async function fetchProfile(userId) {
 async function requireAuth() {
   const profile = getStoredUser();
   if (!profile) {
+    // Keep an attendance QR link alive through the login page.
+    try {
+      const qr = new URLSearchParams(location.search).get('qr');
+      if (qr) localStorage.setItem('pending_qr', qr);
+    } catch (_) {}
     window.location.href = 'index.html';
     return null;
   }

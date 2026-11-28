@@ -1,6 +1,10 @@
 document.addEventListener('DOMContentLoaded', () => {
   redirectIfAuthed();
 
+  try {
+    if (localStorage.getItem('pending_qr')) document.getElementById('qr-login-note')?.classList.add('show');
+  } catch (_) {}
+
   const bioBtn = document.getElementById('biometric-login-btn');
   if (bioBtn && getLocalBiometric() && isWebAuthnSupported()) {
     bioBtn.style.display = '';

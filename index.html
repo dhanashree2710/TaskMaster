@@ -4,10 +4,13 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Sign in - TaskMaster</title>
-<link rel="icon" href="assets/img/logo.png" />
+<link rel="icon" href="assets/img/icons/favicon-48.png" />
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4f46e5">
+<link rel="apple-touch-icon" href="assets/img/icons/apple-touch-icon.png">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -16,13 +19,15 @@
 <link rel="stylesheet" href="assets/css/base.css">
 <link rel="stylesheet" href="assets/css/components.css">
 <link rel="stylesheet" href="assets/css/auth.css">
+<link rel="stylesheet" href="assets/css/learning.css">
+<link rel="stylesheet" href="assets/css/redesign.css">
 </head>
 <body>
 
 <div class="auth-shell">
   <div class="auth-showcase">
     <div class="auth-showcase-brand">
-      <img src="assets/img/logo.png" alt="TaskMaster" />
+      <img src="assets/img/logo-mark.png" alt="" />
       <span>TaskMaster</span>
     </div>
 
@@ -55,9 +60,14 @@
     </div>
 
     <div class="auth-showcase-copy">
-      <span class="showcase-kicker">Team operations hub</span>
-      <h2>Command center for focused teams.</h2>
-      <p>Tasks, people, attendance, and reports stay connected in one crisp workspace.</p>
+      <span class="showcase-kicker">Work · Learning · Attendance</span>
+      <h2>One app for your team and your interns.</h2>
+      <p>Tasks, batches, assignments and quizzes, and attendance by QR code.</p>
+      <ul class="login-feature-list">
+        <li><i class="fa-solid fa-qrcode"></i> Scan a QR to check in — no registers</li>
+        <li><i class="fa-solid fa-book-open-reader"></i> Assignments & auto-graded quizzes</li>
+        <li><i class="fa-solid fa-layer-group"></i> Batches with bulk student import</li>
+      </ul>
     </div>
   </div>
 
@@ -66,10 +76,11 @@
 
     <div class="auth-form-inner">
       <div class="brand-mobile">
-        <img src="assets/img/logo.png" alt="TaskMaster" />
+        <img src="assets/img/logo-mark.png" alt="" />
         <span>TaskMaster</span>
       </div>
 
+      <div class="qr-login-note" id="qr-login-note"><i class="fa-solid fa-qrcode"></i> Sign in to finish marking your attendance.</div>
       <span class="auth-eyebrow">Private workspace</span>
       <h1>Sign in to your workspace</h1>
       <p class="subtitle">Use the account created for you by a Super Admin, Admin, or Manager.</p>
@@ -108,6 +119,12 @@
         </button>
       </form>
 
+      <button type="button" class="login-install" data-install-app>
+        <img src="assets/img/icons/icon-192.png" alt="" />
+        <span><strong>Get the TaskMaster app</strong><small>Install on Android, iPhone or desktop — free</small></span>
+        <i class="fa-solid fa-download"></i>
+      </button>
+
       <div class="auth-link-strip">
         <a href="forgot-password.html"><i class="fa-solid fa-circle-question"></i> Access help</a>
         <a href="dashboard.html"><i class="fa-solid fa-table-columns"></i> Dashboard</a>
@@ -122,6 +139,8 @@
 <script src="assets/js/toast.js"></script>
 <script src="assets/js/auth.js"></script>
 <script src="assets/js/biometric.js"></script>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/pwa.js"></script>
 <script src="assets/js/login.js"></script>
 </body>
 </html>

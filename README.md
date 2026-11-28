@@ -13,6 +13,15 @@ Supabase Auth has been removed from the app flow. Login and registration use onl
 - `forgot-password.html` is now an access-help page that checks whether an email exists.
 - `reset-password.html` explains that password changes are managed by admins/managers.
 
+## What's new in v2
+
+- **Redesigned UI**: new colours and type, grouped sidebar (Work / Learning / People / Connect / System), a role-aware home screen, mobile bottom tab bar with a centre **Scan** button, bottom-sheet dialogs on phones, light and dark themes.
+- **Download the app (PWA)**: `manifest.json` + `sw.js` make TaskMaster installable on Android, iPhone and desktop. "Install app" / "Get the app" buttons appear on the login page, top bar and sidebar, with step-by-step instructions for each device. `offline.html` shows when there's no connection.
+- **Intern batches**: Interns → **Batches** tab. Create batches (code, program, dates, mentor, capacity), see members, add/remove interns, export the list, and start an assignment for a batch.
+- **Bulk student import**: Interns → **Bulk import**. Upload Excel/CSV (template provided). Each new student gets a `users` login (role Intern) and an `interns` profile in the chosen batch. Rows are checked first (bad emails, duplicates, already registered). After the import you can download a CSV of login emails and passwords.
+- **Assignments & quizzes**: new **Assignments** page for everyone. Managers attach a file to an assignment, or upload an Excel/CSV of questions to create an auto-graded quiz with an optional time limit. Students and employees see only what's meant for them. They download the file and submit text plus a file, or take the quiz and see their score straight away. Managers see who has and hasn't submitted, grade work, send reminders and export results.
+- **QR attendance**: Attendance → **Show attendance QR** (managers). The code changes every 20 seconds and shows a live list of who has scanned. Students and employees tap **Scan QR** (or the centre tab on a phone), scan with the in-app camera, scan with the normal phone camera (the QR is a link, and it still works if they need to log in first), or type the 6-digit code. Settings: check-in / check-out / auto, who can scan (everyone, employees, interns or one batch), and how long the session stays open.
+
 ## Included Pages
 
 - `index.html` - private workspace sign in.
@@ -54,7 +63,9 @@ Because this is a static site with no backend, the signed WebAuthn assertion isn
 
 ## Database Setup
 
-Run these two files in the Supabase SQL editor, in order:
+**Upgrading an existing project?** Run `supabase/patch_batches_assignments_qr.sql` once in the Supabase SQL editor. It adds `intern_batches`, `assignments`, `assignment_submissions`, `attendance_qr_sessions`, new columns on `interns` (`batch_id`, `enrollment_no`) and `attendance` (`marked_via`, `qr_session_id`), and a public `assignments` storage bucket. It is safe to run more than once. Until it is run, the rest of the app keeps working and the new pages show a "not set up yet" message.
+
+For a new project, run these files in the Supabase SQL editor, in order (then the patch above):
 
 1. `supabase/foundation_schema.sql` - users, employees, interns, tasks, attendance, leave, reports, posts, meetings, chat, and a starter Super Admin account.
 2. `supabase/modules_schema.sql` - adds `notifications`, `comments`, `task_files`/`task_checklists`, `chat_members`, `meeting_attendees`, `holidays`, `activity_logs`, and `user_biometric_credentials`, and turns on Realtime for `notifications`, `messages`, and `tasks`.
@@ -75,6 +86,13 @@ Update `assets/js/supabase-client.js` with your project URL and anon key:
 const SUPABASE_URL = 'https://YOUR-PROJECT-REF.supabase.co';
 const SUPABASE_ANON_KEY = 'YOUR-SUPABASE-ANON-KEY';
 ```
+
+## Hosting notes (important for the app & QR scanning)
+
+- Host on **HTTPS** (Netlify, Vercel, GitHub Pages, Cloudflare Pages…). Phones only allow the camera and "Install app" on HTTPS (or `localhost`).
+- The QR link points to wherever the manager opened the app, so open the QR screen from the real hosted address, not a local file.
+- Libraries for Excel reading (SheetJS), QR drawing (qrcodejs) and QR scanning (html5-qrcode) load from CDNs only when a feature needs them.
+- Security caveat: like the rest of this app, everything runs in the browser with the anon key and RLS disabled. Quiz answer keys are sent to the student's browser, and QR tokens are checked by the client. That is fine for a trusted internal tool. For high-stakes exams, grade and validate in a Supabase Edge Function instead.
 
 ## Run Locally
 

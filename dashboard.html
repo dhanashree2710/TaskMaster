@@ -4,13 +4,18 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Dashboard - TaskMaster</title>
-<link rel="icon" href="assets/img/logo.png" />
+<link rel="icon" href="assets/img/icons/favicon-48.png" />
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#6e78ff">
-<link rel="apple-touch-icon" href="assets/img/logo.png">
+<meta name="theme-color" content="#4f46e5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TaskMaster">
+<link rel="apple-touch-icon" href="assets/img/icons/apple-touch-icon.png">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -20,6 +25,8 @@
 <link rel="stylesheet" href="assets/css/components.css">
 <link rel="stylesheet" href="assets/css/dashboard.css">
 <link rel="stylesheet" href="assets/css/modules.css">
+<link rel="stylesheet" href="assets/css/learning.css">
+<link rel="stylesheet" href="assets/css/redesign.css">
 </head>
 <body>
 
@@ -28,11 +35,17 @@
 <div class="app-shell">
   <aside class="sidebar" id="sidebar">
     <a class="sidebar-brand" href="dashboard.html">
-      <img src="assets/img/logo.png" alt="TaskMaster" />
-      <span>TaskMaster</span>
+      <img src="assets/img/logo-mark.png" alt="" />
+      <span>Task<b>Master</b></span>
     </a>
 
     <nav class="sidebar-nav" id="sidebar-nav"></nav>
+
+    <button class="sidebar-install" data-install-app>
+      <span class="si-ico"><i class="fa-solid fa-mobile-screen-button"></i></span>
+      <span><strong>Get the app</strong><small>Install on phone or desktop</small></span>
+      <i class="fa-solid fa-arrow-down"></i>
+    </button>
 
     <div class="sidebar-footer">
       <div class="avatar" id="sidebar-avatar">?</div>
@@ -50,8 +63,8 @@
       <button class="sidebar-toggle-btn" id="sidebar-toggle" aria-label="Open menu"><i class="fa-solid fa-bars"></i></button>
 
       <a class="topbar-brand" href="dashboard.html">
-        <img src="assets/img/logo.png" alt="TaskMaster" />
-        <span>TaskMaster</span>
+        <img src="assets/img/logo-mark.png" alt="" />
+        <span>Task<b>Master</b></span>
       </a>
 
       <div class="topbar-search">
@@ -60,6 +73,8 @@
       </div>
 
       <div class="topbar-actions">
+        <button class="topbar-install" data-install-app title="Install the app"><i class="fa-solid fa-download"></i><span>Install app</span></button>
+        <button class="icon-btn-round" data-theme-toggle title="Toggle theme"><i class="fa-solid fa-circle-half-stroke"></i></button>
         <a class="icon-btn-round register-shortcut" data-register-only href="register.html" title="Register user"><i class="fa-solid fa-user-plus"></i></a>
         <button class="icon-btn-round"><i class="fa-regular fa-bell"></i><span class="notif-dot"></span></button>
         <div class="avatar" id="topbar-avatar" style="width:36px;height:36px;font-size:0.78rem;">?</div>
@@ -68,13 +83,18 @@
 
     <div class="page-content">
       <section class="page-section active" id="page-dashboard">
-        <div class="dashboard-hero">
-          <div>
-            <span class="section-kicker">Workspace pulse</span>
+        <div class="home-hero">
+          <div class="hh-copy">
+            <span class="section-kicker" id="home-date">Today</span>
             <h1 id="greeting">Welcome back</h1>
-            <p>Here is what is happening across tasks, attendance, and people today.</p>
+            <p id="home-sub">Here is what is happening across your work, learning and attendance today.</p>
+            <div class="hh-actions" id="home-actions"></div>
           </div>
-          <a class="btn-gradient hero-action" data-register-only href="register.html"><i class="fa-solid fa-user-plus"></i> Register user</a>
+          <div class="hh-today" id="home-today">
+            <div class="ht-label">Today's attendance</div>
+            <div class="ht-status" id="home-att-status"><span class="spinner-border spinner-border-sm"></span></div>
+            <div class="ht-detail" id="home-att-detail"></div>
+          </div>
         </div>
 
         <div class="bento-grid mb-4">
@@ -83,8 +103,8 @@
               <svg viewBox="0 0 148 148">
                 <defs>
                   <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stop-color="#61f4de"/>
-                    <stop offset="100%" stop-color="#6e78ff"/>
+                    <stop offset="0%" stop-color="#22d3ee"/>
+                    <stop offset="100%" stop-color="#6d5efc"/>
                   </linearGradient>
                 </defs>
                 <circle class="progress-ring-bg" cx="74" cy="74" r="64"/>
@@ -94,38 +114,51 @@
                 <span class="num" id="completion-pct">-</span>
               </div>
             </div>
-            <p class="mt-3 mb-0 fw-semibold" style="color:var(--text-primary);">Task completion this week</p>
+            <p class="mt-3 mb-0 fw-semibold" style="color:var(--text-primary);">Task completion</p>
           </div>
 
-          <div class="glass-card glass-card--hover">
-            <div class="stat-icon" style="background:var(--gradient-brand);"><i class="fa-solid fa-list-check"></i></div>
+          <div class="glass-card glass-card--hover stat-tile" data-nav="page-tasks">
+            <div class="stat-icon tone-indigo"><i class="fa-solid fa-list-check"></i></div>
             <div class="stat-value" id="stat-open-tasks">-</div>
             <div class="stat-label">Open tasks</div>
           </div>
 
-          <div class="glass-card glass-card--hover">
-            <div class="stat-icon" style="background:linear-gradient(135deg,#2fd889,#61f4de);"><i class="fa-solid fa-fingerprint"></i></div>
+          <div class="glass-card glass-card--hover stat-tile" data-nav="page-attendance">
+            <div class="stat-icon tone-green"><i class="fa-solid fa-user-check"></i></div>
             <div class="stat-value" id="stat-attendance">-</div>
-            <div class="stat-label">Present today</div>
+            <div class="stat-label" id="stat-attendance-label">Present today</div>
           </div>
 
-          <div class="glass-card glass-card--hover cell-wide">
-            <div class="stat-icon" style="background:linear-gradient(135deg,#ffb648,#ff7a59);"><i class="fa-solid fa-calendar-xmark"></i></div>
+          <div class="glass-card glass-card--hover stat-tile" data-nav="page-assignments">
+            <div class="stat-icon tone-violet"><i class="fa-solid fa-book-open-reader"></i></div>
+            <div class="stat-value" id="stat-assignments">-</div>
+            <div class="stat-label" id="stat-assignments-label">Assignments to do</div>
+          </div>
+
+          <div class="glass-card glass-card--hover stat-tile" data-nav="page-leave">
+            <div class="stat-icon tone-amber"><i class="fa-solid fa-calendar-xmark"></i></div>
             <div class="stat-value" id="stat-leaves">-</div>
             <div class="stat-label">Pending leave requests</div>
           </div>
         </div>
 
-        <h3 class="mb-3">Quick actions</h3>
-        <div class="d-flex flex-wrap gap-2 mb-4">
-          <a class="quick-action" data-nav="page-tasks"><i class="fa-solid fa-plus"></i> New task</a>
-          <a class="quick-action" data-register-only href="register.html"><i class="fa-solid fa-user-plus"></i> Register user</a>
-          <a class="quick-action" data-nav="page-attendance"><i class="fa-solid fa-fingerprint"></i> Mark attendance</a>
-          <a class="quick-action" data-nav="page-leave"><i class="fa-regular fa-calendar-check"></i> Apply leave</a>
-          <a class="quick-action" data-nav="page-reports"><i class="fa-solid fa-chart-column"></i> View reports</a>
+        <div class="home-columns">
+          <div class="home-col-main">
+            <div class="home-card" id="home-learning">
+              <div class="hc-head"><h3><i class="fa-solid fa-book-open-reader"></i> <span id="home-learning-title">Due soon</span></h3><a data-nav="page-assignments">View all <i class="fa-solid fa-arrow-right"></i></a></div>
+              <div id="home-learning-body"><p class="text-secondary mb-0">Loading…</p></div>
+            </div>
+          </div>
+          <div class="home-col-side">
+            <div class="home-card" id="home-batch" style="display:none;"></div>
+            <div class="home-card">
+              <div class="hc-head"><h3><i class="fa-solid fa-bolt"></i> Quick actions</h3></div>
+              <div class="quick-grid" id="home-quick"></div>
+            </div>
+          </div>
         </div>
 
-        <h3 class="mb-3">Recent activity</h3>
+        <h3 class="mb-3 mt-4">Recent activity</h3>
         <div class="glass-card activity-card" id="recent-activity-card">
           <i class="fa-solid fa-clock-rotate-left"></i>
           <p>Activity will show up here once tasks, attendance, and posts start flowing through Supabase.</p>
@@ -136,6 +169,8 @@
     </div>
   </div>
 </div>
+
+<nav class="bottom-nav" id="bottom-nav" aria-label="Main"></nav>
 
 <div id="modal-root"></div>
 
@@ -155,11 +190,16 @@
 <script src="assets/js/modules/attendance.js"></script>
 <script src="assets/js/modules/leave.js"></script>
 <script src="assets/js/modules/reports.js"></script>
+<script src="assets/js/modules/assignments.js"></script>
+<script src="assets/js/modules/batches.js"></script>
+<script src="assets/js/modules/batch-workspace.js"></script>
+<script src="assets/js/modules/qr-attendance.js"></script>
 <script src="assets/js/modules/wall.js"></script>
 <script src="assets/js/modules/chat.js"></script>
 <script src="assets/js/modules/meetings.js"></script>
 <script src="assets/js/modules/admin.js"></script>
 <script src="assets/js/modules/settings.js"></script>
+<script src="assets/js/pwa.js"></script>
 <script src="assets/js/dashboard.js"></script>
 </body>
 </html>

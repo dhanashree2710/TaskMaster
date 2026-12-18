@@ -71,7 +71,7 @@ async function openBatchWorkspace(batchId, tab = 'overview', opts = {}) {
 
     <div class="tm-tabs bw-tabs">
       ${[['overview', 'fa-solid fa-circle-info', 'Overview'], ['students', 'fa-solid fa-user-graduate', `Students <span class="tab-count">${members.length}</span>`],
-         ['attendance', 'fa-solid fa-clipboard-user', 'Attendance'], ['learning', 'fa-solid fa-book-open-reader', 'Assignments & Quizzes']]
+         ['tasks', 'fa-solid fa-list-check', 'Tasks & Progress'], ['attendance', 'fa-solid fa-clipboard-user', 'Attendance'], ['learning', 'fa-solid fa-book-open-reader', 'Assignments & Quizzes']]
         .map(([k, i, l]) => `<div class="tm-tab ${BW.tab === k ? 'active' : ''}" data-bw-tab="${k}"><i class="${i}"></i> ${l}</div>`).join('')}
     </div>
     <div id="bw-body"><div class="text-secondary p-3">Loading…</div></div>`;
@@ -94,7 +94,7 @@ async function openBatchWorkspace(batchId, tab = 'overview', opts = {}) {
 }
 
 function renderBwTab() {
-  const fn = { overview: renderBwOverview, students: renderBwStudents, attendance: renderBwAttendance, learning: renderBwLearning }[BW.tab];
+  const fn = { overview: renderBwOverview, students: renderBwStudents, tasks: typeof renderBwTasks === 'function' ? renderBwTasks : null, attendance: renderBwAttendance, learning: renderBwLearning }[BW.tab];
   fn && fn().catch((e) => { console.error(e); document.getElementById('bw-body').innerHTML = `<div class="glass-card p-3 text-danger">${escapeHtml(e.message || 'Something went wrong')}</div>`; });
 }
 

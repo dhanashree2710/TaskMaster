@@ -75,10 +75,8 @@ async function notifyUsers(userIds, title, message, link = '') {
   const { error } = await sb.from('notifications').insert(rows);
   if (error) console.warn('notifyUsers failed', error);
 
-  const me = getStoredUser();
-  if (me && ids.includes(me.user_id)) {
-    pushBrowserNotification(title, message);
-  }
+  // The receiver's open app shows it through realtime (notifications.js);
+  // a closed app gets it through Web Push (supabase/functions/send-push).
 }
 
 async function notifyAdmins(title, message, link = '') {
@@ -96,15 +94,44 @@ async function notifyManagers(title, message, link = '') {
   await notifyUsers(data.map((u) => u.user_id), title, message, link);
 }
 
-function pushBrowserNotification(title, body) {
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'granted') {
-    try {
-      new Notification(title, { body, icon: 'assets/img/logo.png' });
-    } catch (e) {
-      /* some mobile browsers restrict this outside a service worker; ignore */
-    }
+// Shows a phone/desktop notification. Android Chrome only allows this through
+// the service worker (new Notification() throws there), so use it when present.
+async function pushBrowserNotification(title, body, opts = {}) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const options = {
+    body: body || '',
+    icon: 'assets/img/icons/icon-192.png',
+    badge: 'assets/img/icons/favicon-48.png',
+    tag: opts.tag || undefined,
+    renotify: !!opts.tag,
+    vibrate: [120, 60, 120],
+    data: { link: opts.link || '' },
+  };
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg && reg.showNotification) return await reg.showNotification(title, options);
+    const n = new Notification(title, options);
+    n.onclick = () => { window.focus(); if (opts.link && typeof navigateTo === 'function') navigateTo(opts.link); n.close(); };
+  } catch (e) {
+    /* notification blocked by the browser; the in-app bell still has it */
   }
+}
+
+// Short two-tone "ding" for new notifications while the app is open.
+function playNotifSound() {
+  try {
+    if (localStorage.getItem('tm_notif_sound') === 'off') return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ac = playNotifSound.ac || (playNotifSound.ac = new AC());
+    const t = ac.currentTime;
+    [[880, 0], [1320, 0.11]].forEach(([f, d]) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.18, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.28);
+      o.connect(g).connect(ac.destination); o.start(t + d); o.stop(t + d + 0.3);
+    });
+  } catch (_) {}
 }
 
 async function requestNotificationPermission() {

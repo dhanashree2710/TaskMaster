@@ -1,5 +1,6 @@
 const MODULES = [
   { id: 'page-tasks', label: 'Tasks', icon: 'fa-solid fa-list-check', group: 'Work' },
+  { id: 'page-performance', label: 'Performance', icon: 'fa-solid fa-ranking-star', requiresManage: true, group: 'Work' },
   { id: 'page-attendance', label: 'Attendance', icon: 'fa-solid fa-qrcode', group: 'Work' },
   { id: 'page-leave', label: 'Leave', icon: 'fa-regular fa-calendar-check', group: 'Work' },
   { id: 'page-reports', label: 'Reports', icon: 'fa-solid fa-chart-column', group: 'Work' },
@@ -36,6 +37,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   openInitialPage();
   if (typeof handlePendingQrLink === 'function') handlePendingQrLink(currentProfile);
   await loadDashboardHome(currentProfile);
+  if (typeof startPresenceHeartbeat === 'function') startPresenceHeartbeat(currentProfile);
   await initNotifications(currentProfile);
   await initAllModules(currentProfile);
 });
@@ -842,6 +844,7 @@ async function initAllModules(profile) {
   const roleMeta = ROLE_LABELS[profile.role] || ROLE_LABELS.Employee;
   const initializers = [
     ['page-tasks', 'initTasks', true],
+    ['page-performance', 'initPerformance', roleMeta.canManageTeam],
     ['page-employees', 'initEmployees', roleMeta.canManageTeam],
     ['page-interns', 'initInterns', roleMeta.canManageTeam],
     ['page-attendance', 'initAttendance', true],
@@ -977,6 +980,7 @@ function renderModuleSections(profile) {
   // (syntax error, missing file) can't crash the whole dashboard.
   const renderers = {
     'page-tasks': 'renderTasksSection',
+    'page-performance': 'renderPerformanceSection',
     'page-employees': 'renderEmployeesSection',
     'page-interns': 'renderInternsSection',
     'page-attendance': 'renderAttendanceSection',
@@ -1060,6 +1064,7 @@ function navigateTo(pageId) {
     b.classList.toggle('active', b.dataset.nav === pageId);
   });
   if (section && history.replaceState) history.replaceState(null, '', `#${pageId.replace('page-', '')}`);
+  if (pageId === 'page-performance' && typeof loadPerformance === 'function' && typeof PERF !== 'undefined' && !PERF.loaded && document.getElementById('perf-table')) loadPerformance();
 
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebar-backdrop').classList.remove('show');

@@ -1,12 +1,12 @@
 // TaskMaster service worker — makes the site installable and keeps the
 // app shell available on flaky connections. Data always comes live from
 // Supabase; only the app's own files and CDN libraries are cached.
-const VERSION = 'tm-v2-2026-11-28c';
+const VERSION = 'tm-v3-2026-12-17';
 const SHELL = [
   './', './index.html', './dashboard.html', './register.html', './forgot-password.html', './offline.html',
   './manifest.json',
   './assets/css/tokens.css', './assets/css/base.css', './assets/css/components.css', './assets/css/auth.css',
-  './assets/css/dashboard.css', './assets/css/modules.css', './assets/css/learning.css', './assets/css/redesign.css',
+  './assets/css/dashboard.css', './assets/css/modules.css', './assets/css/learning.css', './assets/css/redesign.css', './assets/css/work.css',
   './assets/img/logo.png', './assets/img/logo-mark.png', './assets/img/icons/icon-192.png', './assets/img/icons/icon-512.png',
 ];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -55,13 +55,40 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-// Clicking a system notification focuses the app.
+// ---------- Web Push: alerts when the app is closed ----------
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (_) { data = { title: 'TaskMaster', body: event.data ? event.data.text() : '' }; }
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // App is open and in front: it already shows a toast via realtime.
+    if (wins.some((c) => c.visibilityState === 'visible' && c.focused)) return;
+    await self.registration.showNotification(data.title || 'TaskMaster', {
+      body: data.body || '',
+      icon: 'assets/img/icons/icon-192.png',
+      badge: 'assets/img/icons/favicon-48.png',
+      tag: data.tag || undefined,
+      renotify: !!data.tag,
+      vibrate: [120, 60, 120],
+      data: { link: data.link || '' },
+    });
+    if (self.navigator && self.navigator.setAppBadge && data.unread) self.navigator.setAppBadge(data.unread).catch(() => {});
+  })());
+});
+
+// Clicking a system notification opens (or focuses) the app on the right page.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const link = (event.notification.data && event.notification.data.link) || '';
+  const hash = link ? '#' + link.replace(/^page-/, '') : '';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const open = list.find((c) => c.url.includes('dashboard.html'));
-      return open ? open.focus() : self.clients.openWindow('./dashboard.html');
+      if (open) {
+        open.postMessage({ type: 'open-link', link });
+        return open.focus();
+      }
+      return self.clients.openWindow('./dashboard.html' + hash);
     })
   );
 });

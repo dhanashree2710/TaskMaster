@@ -16,13 +16,16 @@ function renderAdminSection() {
     </div>
 
     <div class="tm-tabs">
-      <div class="tm-tab active" data-admin-tab="users">Users</div>
+      <div class="tm-tab active" data-admin-tab="presence"><i class="fa-solid fa-signal"></i> Active today</div>
+      <div class="tm-tab" data-admin-tab="users">Users</div>
       <div class="tm-tab" data-admin-tab="departments">Departments</div>
       <div class="tm-tab" data-admin-tab="holidays">Holidays</div>
       <div class="tm-tab" data-admin-tab="activity">Activity log</div>
     </div>
 
-    <div class="tm-tab-panel active" id="admin-panel-users">
+    <div class="tm-tab-panel active" id="admin-panel-presence">${typeof presencePanelHtml === 'function' ? presencePanelHtml() : ''}</div>
+
+    <div class="tm-tab-panel" id="admin-panel-users">
       <div class="filter-bar">
         <input type="text" class="form-control-tm search" id="admin-user-search" placeholder="Search people..." />
         <select class="form-select-tm" id="admin-user-role">
@@ -33,7 +36,7 @@ function renderAdminSection() {
       </div>
       <div class="tm-table-wrap">
         <table class="tm-table">
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Email / mobile</th><th>Role</th><th>Status</th><th>Last seen</th><th></th></tr></thead>
           <tbody id="admin-user-body"></tbody>
         </table>
       </div>
@@ -72,9 +75,10 @@ async function initAdmin(profile) {
   document.querySelectorAll('[data-admin-tab]').forEach((tab) => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('[data-admin-tab]').forEach((t) => t.classList.remove('active'));
-      document.querySelectorAll('.tm-tab-panel').forEach((p) => p.classList.remove('active'));
+      document.querySelectorAll('#page-admin .tm-tab-panel').forEach((p) => p.classList.remove('active'));
       tab.classList.add('active');
       document.getElementById(`admin-panel-${tab.dataset.adminTab}`).classList.add('active');
+      if (tab.dataset.adminTab === 'presence' && typeof loadPresence === 'function') loadPresence();
     });
   });
 
@@ -83,6 +87,7 @@ async function initAdmin(profile) {
   document.getElementById('dept-add-btn').addEventListener('click', () => addDepartment(profile));
   document.getElementById('holiday-add-btn').addEventListener('click', () => addHoliday(profile));
 
+  if (typeof initPresencePanel === 'function') initPresencePanel();
   await loadAdminUsers();
   await loadDepartmentsAdmin();
   await loadHolidays();
@@ -110,14 +115,14 @@ function renderAdminUsers() {
       (u) => `
     <tr>
       <td><div class="person-cell">${avatarHtml(u.user_name, ADMIN_USER_PHOTOS[u.user_id])}<div class="p-name">${escapeHtml(u.user_name)}</div></div></td>
-      <td>${escapeHtml(u.user_email)}</td>
+      <td>${escapeHtml(u.user_email)}${u.phone ? `<div class="p-sub">${escapeHtml(u.phone)}</div>` : ''}</td>
       <td>
         <select class="form-select-tm" data-role-select="${u.user_id}" style="min-width:120px;">
           ${['Super Admin', 'Admin', 'Manager', 'Employee', 'Intern'].map((r) => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}
         </select>
       </td>
       <td><span class="badge-soft ${statusBadgeClass(u.status)}">${escapeHtml(u.status)}</span></td>
-      <td>${u.last_login ? fmtTimeAgo(u.last_login) : 'Never'}</td>
+      <td>${u.last_seen_at || u.last_login ? fmtTimeAgo([u.last_seen_at, u.last_login].filter(Boolean).sort().pop()) : 'Never'}</td>
       <td>
         <div class="row-actions">
           <button class="icon-btn-sm" data-edit-user="${u.user_id}" title="Edit name/email"><i class="fa-solid fa-pen"></i></button>

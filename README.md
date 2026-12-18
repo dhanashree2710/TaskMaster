@@ -13,6 +13,50 @@ Supabase Auth has been removed from the app flow. Login and registration use onl
 - `forgot-password.html` is now an access-help page that checks whether an email exists.
 - `reset-password.html` explains that password changes are managed by admins/managers.
 
+## What's new in v3 — Jira-style work tracking
+
+Run **`supabase/patch_tasks_jira_presence_push.sql`** once in the Supabase SQL editor (after `patch_batches_assignments_qr.sql`). Safe to re-run. Until you run it the app keeps working, but tasks won't store their batch, type or timings.
+
+- **Assign tasks to a batch or to people.** New task → **Batch** → choose the batch. Every student is ticked, so untick anyone to leave them out, or use **People** to pick anyone by name. Each person gets their own copy with its own progress. The copies are linked, so the batch report can show results like "7/12 done".
+- **Jira-style tasks.** Each task has:
+  - a key (TM-123), a type (Task, Story, Bug, Learning, Research, Review), a priority and a **start → due period** with an estimate in hours
+  - a **work log** where people log hours, and time tracking that compares logged hours to the estimate
+  - a checklist that moves the progress bar, **comments** (the other person is notified), and a **history** of every change
+  - an "on time / late" result when it's done, plus extension requests
+- **Views:** Board, List and **Timeline** (a Gantt chart of each person's allocation period with a "today" line).
+- **Import tasks from Excel/CSV.** Tasks → **Import from Excel** (or batch page → Tasks & Progress → Import tasks). Template: `samples/tasks-import-template.csv`, also downloadable in the app. Columns: Title, Description, Assign To Email, Batch Code, Type, Priority, Start Date, Due Date, Estimated Hours, Checklist (items separated by `;`).
+  - A row with an email goes to that person. A row with a batch code and no email goes to every student in that batch.
+  - Rows are checked and previewed before anything is created, and each person gets one notification listing their new tasks.
+- **Batch progress report.** Batch page → **Tasks & Progress**:
+  - the tasks given to the batch, with how many students are done, average progress, on-time rate and hours
+  - each member's progress and score
+  - the allocation timeline, a CSV export, and "Remind students who haven't finished"
+- **Performance page** (managers/admins): ranks everyone by a score from on-time delivery (40%), completion (20%), task progress (15%), attendance (15%) and daily reports (10%).
+  - Shows the top three, who logged the most hours and who is most overdue.
+  - Filter by period, role or batch, export to CSV, and click a person for their full report and timeline.
+- **Admin Panel → Active today.** For each person:
+  - whether they are online now (seen in the last 5 minutes), active today or not active
+  - their check-in/out time, last seen time, hours logged and daily report
+  - "Remind not-active" sends a reminder to everyone who hasn't been active
+  - The open app updates `users.last_seen_at` every 2 minutes.
+- **Profile:** Settings → Profile now edits **email** (your login; it checks for duplicates) and **mobile number** (stored on `users.phone` and on the employee/intern record).
+- **Notifications:**
+  - Phone/desktop alerts now go through the service worker, so they work on Android Chrome (the old `new Notification()` call is blocked there).
+  - The app plays a sound, shows the unread count on the bell and the app icon, and reminds you daily of tasks due today, due tomorrow or overdue.
+  - You're notified about comments, status changes, completion (on time or late) and extensions.
+  - Settings → Notifications has a **Send a test** button.
+
+### Phone notifications when the app is closed (Web Push) — optional, one-time setup
+Without this step, people get alerts while TaskMaster is open, including when it's in the background. With it, alerts arrive even when the app is closed, like WhatsApp.
+1. Install the Supabase CLI and log in: `npm i -g supabase && supabase login && supabase link --project-ref <your-ref>`
+2. Make keys: `npx web-push generate-vapid-keys`
+3. Store them as secrets: `supabase secrets set VAPID_PUBLIC_KEY=<public> VAPID_PRIVATE_KEY=<private> VAPID_SUBJECT=mailto:you@yourdomain.com`
+4. Deploy the function: `supabase functions deploy send-push --no-verify-jwt`
+5. In the Supabase dashboard go to **Database → Webhooks → Create**. Choose table `notifications`, event `INSERT`, type **Supabase Edge Functions**, function `send-push`.
+6. Paste the **public** key into `WEB_PUSH_PUBLIC_KEY` at the top of `assets/js/notifications.js`, then deploy.
+7. Each person opens the app once and allows notifications. On iPhone, they must first add the app to the Home Screen (iOS 16.4+).
+Never put the private key in the website files.
+
 ## What's new in v2
 
 - **Redesigned UI**: new colours and type, grouped sidebar (Work / Learning / People / Connect / System), a role-aware home screen, mobile bottom tab bar with a centre **Scan** button, bottom-sheet dialogs on phones, light and dark themes.

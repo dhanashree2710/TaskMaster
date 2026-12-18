@@ -1,0 +1,5 @@
+﻿Title,Description,Assign To Email,Batch Code,Type,Priority,Start Date,Due Date,Estimated Hours,Checklist
+Build the login page,"HTML + CSS, mobile friendly",,WD-JAN27,Task,High,2027-01-05,2027-01-10,6,Design mockup; Write HTML; Test on phone
+Weekly sales report,Summarise leads and calls,arjun@example.com,,Task,Medium,05/01/2027,07/01/2027,3,
+Fix footer alignment bug,,arjun@example.com,,Bug,Urgent,2027-01-05,2027-01-06,1,
+Research payment gateways,Compare Razorpay and PayU,,DA-DEC26,Research,Low,2027-01-05,2027-01-15,4,List fees; Check docs; Write summary

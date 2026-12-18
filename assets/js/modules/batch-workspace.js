@@ -16,7 +16,9 @@ function bwCan() {
 }
 function bwPageId() { return isManagerRole(getStoredUser()) ? 'page-interns' : 'page-my-batches'; }
 
-const ATT_CODE = { Present: 'P', Late: 'L', 'Half Day': 'HD', Absent: 'A', Leave: 'LV' };
+// Batch register uses only P (present), A (absent) and H (holiday / Sunday).
+// Late or half-day check-ins still count as Present here.
+const isPresentStatus = (st) => !!st && st !== 'Absent';
 
 function bwBatch() { return (BATCH_CACHE || []).find((b) => b.batch_id === BW.batchId); }
 function bwStudents() {
@@ -121,7 +123,7 @@ async function renderBwOverview() {
     ids.length ? sb.from('attendance').select('user_id, attendance_date, status').in('user_id', ids).gte('attendance_date', monthStart).lte('attendance_date', today) : { data: [] },
     sb.from('assignments').select('assignment_id, type, batch_id, audience, status').eq('batch_id', b.batch_id),
   ]);
-  const presentUnits = (att || []).reduce((t, a) => t + (a.status === 'Half Day' ? 0.5 : a.status === 'Absent' ? 0 : 1), 0);
+  const presentUnits = (att || []).filter((a) => isPresentStatus(a.status)).length;
   const pct = ids.length && days.length ? Math.round((presentUnits / (ids.length * days.length)) * 100) : null;
   const todayCount = (att || []).filter((a) => a.attendance_date === today && a.status !== 'Absent').length;
 
@@ -306,20 +308,13 @@ async function loadRegisterData(from, to) {
 }
 
 function registerRows(data) {
-  const { students, map, leaves, working } = data;
+  const { students, map, working } = data;
   return students.map((s, i) => {
-    let present = 0, late = 0, half = 0, leave = 0;
     // Days before a student joined (or after they finished) don't count against them.
     const mine = working.filter((d) => (!s.start_date || d >= s.start_date) && (!s.end_date || d <= s.end_date));
-    mine.forEach((d) => {
-      const a = map[`${s.user_id}|${d}`];
-      if (a && a.status !== 'Absent') {
-        if (a.status === 'Half Day') { half++; present += 0.5; }
-        else { present += 1; if (a.status === 'Late') late++; }
-      } else if (leaves[`${s.user_id}|${d}`]) leave++;
-    });
+    const present = mine.filter((d) => isPresentStatus(map[`${s.user_id}|${d}`]?.status)).length;
     const pct = mine.length ? Math.round((present / mine.length) * 1000) / 10 : null;
-    return { sr: i + 1, s, present, late, half, leave, days: mine.length, absent: mine.length - Math.ceil(present) - leave, pct };
+    return { sr: i + 1, s, present, days: mine.length, absent: mine.length - present, pct };
   });
 }
 
@@ -344,7 +339,8 @@ async function renderBwAttendance() {
       <button class="btn-sm-ghost" id="bw-att-print"><i class="fa-solid fa-print"></i> Print register</button>
     </div>
     <div id="bw-register" class="register-wrap"><div class="text-secondary p-3">Loading register…</div></div>
-    <p class="register-legend"><b class="c-P">P</b> Present <b class="c-L">L</b> Late (counted present) <b class="c-HD">HD</b> Half day (½) <b class="c-A">A</b> Absent <b class="c-LV">LV</b> Approved leave <b class="c-H">H</b> Holiday <b class="c-S">S</b> Sunday · <span class="qr-dot"></span> marked by QR · Managers and the batch mentor can click a cell to correct it. Below 75% is highlighted.</p>`;
+    <p class="register-legend"><b class="c-P">P</b> Present <b class="c-A">A</b> Absent <b class="c-H">H</b> Holiday / Sunday · <span class="qr-dot"></span> marked by QR · Below 75% is highlighted.
+      ${bwCan().mark ? `<br/><i class="fa-solid fa-pen-to-square"></i> <strong>Edit:</strong> click a student's cell to set Present or Absent · click a date to mark the whole batch${bwCan().manage ? ' or make it a holiday' : ''}.` : ''}</p>`;
 
   document.getElementById('bw-qr2')?.addEventListener('click', () => openQrPresenter(getStoredUser(), { batchId: BW.batchId }));
   document.querySelectorAll('[data-bw-view]').forEach((btn) => btn.addEventListener('click', () => { BW.view = btn.dataset.bwView; renderBwAttendance(); }));
@@ -381,9 +377,9 @@ async function renderBwAttendance() {
 
     if (BW.view === 'summary') {
       wrap.innerHTML = `<table class="register summary">
-        <thead><tr><th>Sr.</th><th>Roll No.</th><th class="name">Student name</th><th>Working days<br/><small>(since joining)</small></th><th>Present</th><th>Late</th><th>Half day</th><th>Leave</th><th>Absent</th><th>%</th></tr></thead>
+        <thead><tr><th>Sr.</th><th>Roll No.</th><th class="name">Student name</th><th>Working days<br/><small>(since joining)</small></th><th>Present</th><th>Absent</th><th>%</th></tr></thead>
         <tbody>${rows.map((r) => `<tr class="${r.pct !== null && r.pct < 75 ? 'defaulter' : ''}"><td>${r.sr}</td><td>${escapeHtml(r.s.enrollment_no || '-')}</td><td class="name">${escapeHtml(fullName(r.s))}</td>
-          <td>${r.days}</td><td>${r.present}</td><td>${r.late}</td><td>${r.half}</td><td>${r.leave}</td><td>${r.absent}</td><td class="pct">${r.pct === null ? '-' : r.pct + '%'}</td></tr>`).join('')}</tbody></table>`;
+          <td>${r.days}</td><td>${r.present}</td><td>${r.absent}</td><td class="pct">${r.pct === null ? '-' : r.pct + '%'}</td></tr>`).join('')}</tbody></table>`;
       return;
     }
 
@@ -393,18 +389,18 @@ async function renderBwAttendance() {
     const canFix = bwCan().mark;
     const cell = (s, d) => {
       if (d > today) return '<td class="fut"></td>';
-      if (bwIsSunday(d)) return '<td class="c-S">S</td>';
-      if (hol.has(d)) return `<td class="c-H" title="${escapeHtml(hol.get(d))}">H</td>`;
+      if (hol.has(d)) return `<td class="c-H" title="Holiday: ${escapeHtml(hol.get(d))}">H</td>`;
+      if (bwIsSunday(d)) return '<td class="c-H" title="Sunday (weekly off)">H</td>';
       if (!wd.has(d) || (s.start_date && d < s.start_date) || (s.end_date && d > s.end_date)) return '<td class="fut" title="Not enrolled on this day"></td>';
       const a = data.map[`${s.user_id}|${d}`];
-      let code = a && a.status !== 'Absent' ? (ATT_CODE[a.status] || 'P') : data.leaves[`${s.user_id}|${d}`] ? 'LV' : 'A';
+      const code = isPresentStatus(a?.status) ? 'P' : 'A';
       return `<td class="c-${code} ${canFix ? 'fix' : ''} ${a && a.marked_via === 'QR' ? 'qr' : ''}" data-u="${s.user_id}" data-d="${d}" title="${fullName(s)} · ${fmtDate(d)}${a && a.check_in ? ' · in ' + fmtDateTime(a.check_in) : ''}">${code}</td>`;
     };
-    const dayTotals = days.map((d) => wd.has(d) ? data.students.filter((s) => { const a = data.map[`${s.user_id}|${d}`]; return a && a.status !== 'Absent'; }).length : '');
+    const dayTotals = days.map((d) => wd.has(d) ? data.students.filter((s) => isPresentStatus(data.map[`${s.user_id}|${d}`]?.status)).length : '');
     wrap.innerHTML = `<table class="register">
       <thead>
         <tr><th rowspan="2">Sr.</th><th rowspan="2">Roll No.</th><th rowspan="2" class="name">Student name</th>
-          ${days.map((d) => `<th class="${bwIsSunday(d) || hol.has(d) ? 'off' : ''} ${d === today ? 'today' : ''}">${Number(d.slice(8))}</th>`).join('')}
+          ${days.map((d) => `<th class="${bwIsSunday(d) || hol.has(d) ? 'off' : ''} ${d === today ? 'today' : ''} ${canFix && d <= today ? 'day-edit' : ''}" data-day="${d}" title="${hol.has(d) ? 'Holiday: ' + escapeHtml(hol.get(d)) : fmtDate(d)}${canFix && d <= today ? ' — click to edit this day' : ''}">${Number(d.slice(8))}</th>`).join('')}
           <th rowspan="2">Total<br/>present</th><th rowspan="2">Working<br/>days</th><th rowspan="2">%</th></tr>
         <tr>${days.map((d) => `<th class="wk ${bwIsSunday(d) || hol.has(d) ? 'off' : ''}">${'SMTWTFS'[new Date(d + 'T00:00:00Z').getUTCDay()]}</th>`).join('')}</tr>
       </thead>
@@ -416,7 +412,10 @@ async function renderBwAttendance() {
       <tfoot><tr><td colspan="3" class="name">Present (out of ${data.students.length})</td>${dayTotals.map((t) => `<td>${t}</td>`).join('')}<td colspan="3"></td></tr></tfoot>
     </table>`;
 
-    if (canFix) wrap.querySelectorAll('td.fix').forEach((td) => td.addEventListener('click', () => fixAttendanceCell(td)));
+    if (canFix) {
+      wrap.querySelectorAll('td.fix').forEach((td) => td.addEventListener('click', (e) => { e.stopPropagation(); openCellMenu(td); }));
+      wrap.querySelectorAll('th.day-edit').forEach((th) => th.addEventListener('click', (e) => { e.stopPropagation(); openDayMenu(th, hol); }));
+    }
   }
 
   document.getElementById('bw-att-csv').addEventListener('click', () => exportRegisterCsv());
@@ -424,30 +423,105 @@ async function renderBwAttendance() {
   drawRegister();
 }
 
-// Manager correction: A → P → L → HD → A
-async function fixAttendanceCell(td) {
-  const order = ['A', 'P', 'L', 'HD'];
-  const cur = order.includes(td.textContent.trim()) ? td.textContent.trim() : 'A';
-  const next = order[(order.indexOf(cur) + 1) % order.length];
-  const userId = td.dataset.u, date = td.dataset.d;
-  const statusFor = { P: 'Present', L: 'Late', HD: 'Half Day' };
+// ---------- Editing the register (admins, managers, batch mentor) ----------
+function closeAttMenu() { document.getElementById('att-menu')?.remove(); }
+function showAttMenu(anchor, html) {
+  closeAttMenu();
+  const m = document.createElement('div');
+  m.id = 'att-menu';
+  m.className = 'att-menu';
+  m.innerHTML = html;
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+  m.style.top = `${r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
+  setTimeout(() => document.addEventListener('click', function off(e) { if (!m.contains(e.target)) { closeAttMenu(); document.removeEventListener('click', off); } }), 0);
+  return m;
+}
+
+// Writes one student's status for a day: 'P' creates/updates a Present row, 'A' removes it.
+async function setStudentAttendance(userId, date, code) {
   const existing = BW.lastRegister?.data.map[`${userId}|${date}`];
-  td.classList.add('saving');
-  let error;
-  if (next === 'A') {
-    if (existing) ({ error } = await sb.from('attendance').delete().eq('attendance_id', existing.attendance_id));
-  } else if (existing) {
-    ({ error } = await sb.from('attendance').update({ status: statusFor[next], remarks: 'Corrected by mentor' }).eq('attendance_id', existing.attendance_id));
-  } else {
-    const row = { user_id: userId, attendance_date: date, status: statusFor[next], remarks: 'Marked by mentor', marked_via: 'Manual', check_in: `${date}T04:30:00.000Z` };
-    let res = await sb.from('attendance').insert(row);
-    if (res.error && /marked_via/.test(res.error.message || '')) { delete row.marked_via; res = await sb.from('attendance').insert(row); }
-    error = res.error;
+  if (code === 'A') {
+    if (!existing) return null;
+    return (await sb.from('attendance').delete().eq('attendance_id', existing.attendance_id)).error;
   }
-  td.classList.remove('saving');
-  if (error) return showToast(error.message, 'error');
-  logActivity(getStoredUser().user_id, `Set attendance ${next} for ${date}`);
-  renderBwAttendance();
+  if (existing) {
+    if (isPresentStatus(existing.status) && existing.status === 'Present') return null;
+    return (await sb.from('attendance').update({ status: 'Present', remarks: 'Updated by admin' }).eq('attendance_id', existing.attendance_id)).error;
+  }
+  const row = { user_id: userId, attendance_date: date, status: 'Present', remarks: 'Marked by admin', marked_via: 'Manual', check_in: `${date}T04:30:00.000Z` };
+  let res = await sb.from('attendance').insert(row);
+  if (res.error && /marked_via/.test(res.error.message || '')) { delete row.marked_via; res = await sb.from('attendance').insert(row); }
+  return res.error;
+}
+
+function openCellMenu(td) {
+  const userId = td.dataset.u, date = td.dataset.d;
+  const s = bwStudents().find((x) => x.user_id === userId);
+  const cur = td.textContent.trim();
+  const m = showAttMenu(td, `
+    <div class="am-head"><strong>${escapeHtml(s ? fullName(s) : '')}</strong><small>${fmtDate(date)}</small></div>
+    <button data-set="P" class="${cur === 'P' ? 'on' : ''}"><b class="c-P">P</b> Present</button>
+    <button data-set="A" class="${cur === 'A' ? 'on' : ''}"><b class="c-A">A</b> Absent</button>`);
+  m.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', async () => {
+    const code = b.dataset.set;
+    closeAttMenu();
+    if (code === cur) return;
+    td.classList.add('saving');
+    const error = await setStudentAttendance(userId, date, code);
+    if (error) { td.classList.remove('saving'); return showToast(error.message, 'error'); }
+    logActivity(getStoredUser().user_id, `Set ${s ? fullName(s) : 'student'} ${code === 'P' ? 'Present' : 'Absent'} on ${date} (${bwBatch()?.batch_name || 'batch'})`);
+    showToast(`${s ? fullName(s).split(' ')[0] : 'Student'} marked ${code === 'P' ? 'Present' : 'Absent'} for ${fmtDate(date)}.`, 'success');
+    renderBwAttendance();
+  }));
+}
+
+function openDayMenu(th, hol) {
+  const date = th.dataset.day;
+  const holidayTitle = hol.get(date);
+  const sunday = bwIsSunday(date);
+  const canHoliday = bwCan().manage;
+  const m = showAttMenu(th, `
+    <div class="am-head"><strong>${new Date(date + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })}</strong>
+      <small>${holidayTitle ? 'Holiday: ' + escapeHtml(holidayTitle) : sunday ? 'Sunday (weekly off)' : 'Working day'}</small></div>
+    ${!holidayTitle && !sunday ? `<button data-day-act="all-P"><b class="c-P">P</b> Mark whole batch present</button>
+      <button data-day-act="all-A"><b class="c-A">A</b> Mark whole batch absent</button>` : ''}
+    ${canHoliday ? (holidayTitle
+      ? `<button data-day-act="rename"><i class="fa-solid fa-pen"></i> Rename holiday</button><button data-day-act="remove" class="danger"><i class="fa-solid fa-trash"></i> Remove holiday</button>`
+      : !sunday ? '<button data-day-act="holiday"><b class="c-H">H</b> Make this a holiday…</button>' : '') : ''}
+    ${canHoliday && (!holidayTitle && !sunday) ? '<small class="am-note">Holidays apply to everyone in the company.</small>' : ''}`);
+  m.querySelectorAll('[data-day-act]').forEach((b) => b.addEventListener('click', async () => {
+    const act = b.dataset.dayAct;
+    closeAttMenu();
+    const me = getStoredUser();
+    if (act === 'all-P' || act === 'all-A') {
+      const code = act === 'all-P' ? 'P' : 'A';
+      const students = bwStudents().filter((x) => x.user_id && (!x.start_date || date >= x.start_date) && (!x.end_date || date <= x.end_date));
+      if (!confirm(`Mark all ${students.length} students ${code === 'P' ? 'Present' : 'Absent'} on ${fmtDate(date)}?`)) return;
+      let failed = 0;
+      for (const st of students) { if (await setStudentAttendance(st.user_id, date, code)) failed++; }
+      logActivity(me.user_id, `Marked whole batch ${code === 'P' ? 'Present' : 'Absent'} on ${date} (${bwBatch()?.batch_name})`);
+      showToast(failed ? `${failed} could not be saved.` : `Everyone marked ${code === 'P' ? 'Present' : 'Absent'} for ${fmtDate(date)}.`, failed ? 'error' : 'success');
+    } else if (act === 'holiday' || act === 'rename') {
+      const title = prompt(act === 'holiday' ? `Holiday name for ${fmtDate(date)}:` : 'New holiday name:', holidayTitle || '');
+      if (!title || !title.trim()) return;
+      const res = act === 'holiday'
+        ? await sb.from('holidays').insert({ title: title.trim(), holiday_date: date })
+        : await sb.from('holidays').update({ title: title.trim() }).eq('holiday_date', date);
+      if (res.error) return showToast(res.error.message, 'error');
+      logActivity(me.user_id, `${act === 'holiday' ? 'Added' : 'Renamed'} holiday "${title.trim()}" on ${date}`);
+      showToast(act === 'holiday' ? `${fmtDate(date)} is now a holiday.` : 'Holiday renamed.', 'success');
+    } else if (act === 'remove') {
+      if (!confirm(`Remove the holiday "${holidayTitle}" on ${fmtDate(date)}? It becomes a normal working day for everyone.`)) return;
+      const { error } = await sb.from('holidays').delete().eq('holiday_date', date);
+      if (error) return showToast(error.message, 'error');
+      logActivity(me.user_id, `Removed holiday "${holidayTitle}" on ${date}`);
+      showToast('Holiday removed.', 'success');
+    }
+    renderBwAttendance();
+  }));
 }
 
 function registerTitle() {
@@ -464,19 +538,18 @@ function exportRegisterCsv() {
   const b = bwBatch();
   const out = [[`Attendance register — ${b.batch_name}${b.batch_code ? ' (' + b.batch_code + ')' : ''} — ${registerTitle()}`], []];
   if (BW.view === 'summary') {
-    out.push(['Sr No', 'Roll No', 'Student Name', 'Working Days', 'Present', 'Late', 'Half Day', 'Leave', 'Absent', 'Percentage']);
-    rows.forEach((r) => out.push([r.sr, r.s.enrollment_no || '', fullName(r.s), r.days, r.present, r.late, r.half, r.leave, r.absent, r.pct === null ? '' : r.pct]));
+    out.push(['Sr No', 'Roll No', 'Student Name', 'Working Days', 'Present', 'Absent', 'Percentage']);
+    rows.forEach((r) => out.push([r.sr, r.s.enrollment_no || '', fullName(r.s), r.days, r.present, r.absent, r.pct === null ? '' : r.pct]));
   } else {
     const days = bwDateRange(from, to);
     const wd = new Set(data.working);
     const hol = new Set(data.holidays.map((h) => h.holiday_date));
     out.push(['Sr No', 'Roll No', 'Student Name', ...days.map((d) => d.slice(8)), 'Total Present', 'Working Days', 'Percentage']);
     rows.forEach((r) => out.push([r.sr, r.s.enrollment_no || '', fullName(r.s), ...days.map((d) => {
-      if (bwIsSunday(d)) return 'S';
-      if (hol.has(d)) return 'H';
+      if (bwIsSunday(d) || hol.has(d)) return 'H';
       if (!wd.has(d) || (r.s.start_date && d < r.s.start_date) || (r.s.end_date && d > r.s.end_date)) return '';
       const a = data.map[`${r.s.user_id}|${d}`];
-      return a && a.status !== 'Absent' ? (ATT_CODE[a.status] || 'P') : data.leaves[`${r.s.user_id}|${d}`] ? 'LV' : 'A';
+      return isPresentStatus(a?.status) ? 'P' : 'A';
     }), r.present, r.days, r.pct === null ? '' : r.pct]));
   }
   downloadTextFile(`attendance-${(b.batch_code || b.batch_name).replace(/[^a-z0-9]+/gi, '-')}-${BW.view === 'month' ? BW.month : 'summary'}.csv`, '﻿' + toCsv(out));
@@ -509,7 +582,7 @@ function printRegister() {
     <span><b>Period:</b> ${escapeHtml(registerTitle())}</span><span><b>Batch duration:</b> ${b.start_date ? fmtDate(b.start_date) : '—'} to ${b.end_date ? fmtDate(b.end_date) : '—'}</span>
     <span><b>Mentor:</b> ${escapeHtml(staff?.user_name || '—')}</span><span><b>Students:</b> ${data.students.length}</span><span><b>Working days:</b> ${data.working.length}</span></div>
   ${table}
-  <div class="foot">P = Present, L = Late (counted present), HD = Half day, A = Absent, LV = Approved leave, H = Holiday, S = Sunday.
+  <div class="foot">P = Present, A = Absent, H = Holiday / Sunday.
     Students below 75% attendance: <b>${below.length ? below.map((r) => escapeHtml((r.s.enrollment_no ? r.s.enrollment_no + ' ' : '') + fullName(r.s)) + ' (' + r.pct + '%)').join(', ') : 'None'}</b>.</div>
   <div class="sign"><div>Mentor / Class teacher</div><div>Coordinator</div><div>Head of Department</div></div>
   <script>window.onload = () => setTimeout(() => window.print(), 300);<\/script></body></html>`);

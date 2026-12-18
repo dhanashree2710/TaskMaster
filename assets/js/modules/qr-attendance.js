@@ -406,7 +406,7 @@ async function processQrAttendance(profile, sessionId, token) {
       return showScanResult(true, 'Already checked in', `You checked in at <strong>${fmtDateTime(mine.check_in)}</strong>${mine.check_out ? ` and out at <strong>${fmtDateTime(mine.check_out)}</strong>` : ''}.`);
     }
     // Batch (class) sessions only record Present; Late is for staff attendance.
-    const late = s.audience !== 'Batch' && typeof isLateNow === 'function' ? isLateNow() : false;
+    const late = !isStudentRole(profile) && s.audience !== 'Batch' && typeof isLateNow === 'function' ? isLateNow() : false;
     const row = {
       user_id: profile.user_id,
       attendance_date: today,
@@ -446,7 +446,7 @@ async function processQrAttendance(profile, sessionId, token) {
     return;
   }
   const hours = Math.max(0, (now - new Date(mine.check_in)) / 3600000).toFixed(2);
-  let patch = { check_out: now.toISOString(), working_hours: hours, status: s.audience === 'Batch' ? 'Present' : hours < 4 ? 'Half Day' : mine.status, marked_via: 'QR', qr_session_id: s.session_id };
+  let patch = { check_out: now.toISOString(), working_hours: hours, status: s.audience === 'Batch' || isStudentRole(profile) ? 'Present' : hours < 4 ? 'Half Day' : mine.status, marked_via: 'QR', qr_session_id: s.session_id };
   let res = await sb.from('attendance').update(patch).eq('attendance_id', mine.attendance_id);
   if (res.error && /marked_via|qr_session_id/.test(res.error.message || '')) {
     const { marked_via, qr_session_id, ...rest } = patch;

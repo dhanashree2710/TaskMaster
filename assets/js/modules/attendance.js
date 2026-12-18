@@ -222,7 +222,7 @@ function renderAttendanceTable() {
       <td>${a.check_in ? fmtDateTime(a.check_in) : '-'}</td>
       <td>${a.check_out ? fmtDateTime(a.check_out) : '-'}</td>
       <td>${a.working_hours ? a.working_hours + 'h' : '-'}</td>
-      <td><span class="badge-soft ${statusBadgeClass(a.status)}">${escapeHtml(a.status || '-')}</span>${a.marked_via === 'QR' ? ' <span class="via-qr" title="Marked by QR scan"><i class="fa-solid fa-qrcode"></i></span>' : ''}</td>
+      <td><span class="badge-soft ${statusBadgeClass(displayAttendanceStatus(a.status, a.person?.role || (canManage ? '' : getStoredUser()?.role)))}">${escapeHtml(displayAttendanceStatus(a.status, a.person?.role || (canManage ? '' : getStoredUser()?.role)) || '-')}</span>${a.marked_via === 'QR' ? ' <span class="via-qr" title="Marked by QR scan"><i class="fa-solid fa-qrcode"></i></span>' : ''}</td>
       ${canManage ? `<td><button class="icon-btn-sm" data-att-edit="${a.attendance_id}" title="Edit"><i class="fa-solid fa-pen"></i></button></td>` : ''}
     </tr>`
     )
@@ -328,7 +328,7 @@ function isLateNow() {
 async function checkIn(profile) {
   const now = new Date();
   // Compare against office (IST) wall-clock time, not the device's own timezone.
-  const isLate = isLateNow();
+  const isLate = !isStudentRole(profile) && isLateNow(); // students: Present only
 
   const { error } = await sb.from('attendance').insert({
     user_id: profile.user_id,
@@ -407,7 +407,7 @@ async function checkOut(profile) {
   const hours = Math.max(0, (now - inTime) / 3600000).toFixed(2);
   const { error } = await sb
     .from('attendance')
-    .update({ check_out: now.toISOString(), working_hours: hours, status: hours < 4 ? 'Half Day' : fresh.status })
+    .update({ check_out: now.toISOString(), working_hours: hours, status: isStudentRole(profile) ? 'Present' : hours < 4 ? 'Half Day' : fresh.status })
     .eq('attendance_id', ATT_TODAY.attendance_id);
   if (error) return showToast(error.message, 'error');
   showToast('Checked out. See you tomorrow!', 'success');
@@ -458,7 +458,7 @@ function openAttendanceEditModal(attendanceId) {
         <div class="field">
           <label>Status</label>
           <select class="form-control-glass" id="ae-status">
-            ${['Present', 'Late', 'Half Day', 'Absent'].map((s) => `<option ${a.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+            ${(isStudentRole(a.person?.role) ? ['Present', 'Absent'] : ['Present', 'Late', 'Half Day', 'Absent']).map((s) => `<option ${displayAttendanceStatus(a.status, a.person?.role) === s ? 'selected' : ''}>${s}</option>`).join('')}
           </select>
         </div>
         <div class="field"><label>Remarks</label><input type="text" class="form-control-glass" style="padding-left:1rem;" id="ae-remarks" value="${escapeHtml(a.remarks || '')}" placeholder="Optional note about this correction" /></div>

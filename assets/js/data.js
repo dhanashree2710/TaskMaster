@@ -435,3 +435,14 @@ async function fetchMentoredBatches(userId) {
   const { data, error } = await sb.from('intern_batches').select('*').eq('mentor_id', userId).order('start_date', { ascending: false });
   return error ? [] : data || [];
 }
+
+// Students (role Intern) are only ever Present or Absent — never Late or Half Day.
+function isStudentRole(roleOrProfile) {
+  const role = typeof roleOrProfile === 'string' ? roleOrProfile : roleOrProfile?.role;
+  return role === 'Intern';
+}
+// What to show for an attendance status; old Late/Half Day rows of students read as Present.
+function displayAttendanceStatus(status, role) {
+  if (isStudentRole(role) && (status === 'Late' || status === 'Half Day')) return 'Present';
+  return status;
+}

@@ -157,7 +157,7 @@ async function loadHomeWidgets(profile, today) {
       statusEl.innerHTML = '<span class="ht-dot off"></span> Not checked in';
       detailEl.innerHTML = '<button class="btn-sm-gradient" data-home-act="qr-scan"><i class="fa-solid fa-qrcode"></i> Scan QR</button> <button class="btn-sm-ghost" data-nav="page-attendance">Check in manually</button>';
     } else if (!a.check_out) {
-      statusEl.innerHTML = `<span class="ht-dot on"></span> ${escapeHtml(a.status === 'Late' ? 'Checked in · Late' : 'Checked in')}`;
+      statusEl.innerHTML = `<span class="ht-dot on"></span> ${escapeHtml(displayAttendanceStatus(a.status, profile) === 'Late' ? 'Checked in · Late' : 'Checked in')}`;
       detailEl.innerHTML = `Since <strong>${fmtDateTime(a.check_in)}</strong>${a.marked_via === 'QR' ? ' · <i class="fa-solid fa-qrcode"></i> QR' : ''}`;
     } else {
       statusEl.innerHTML = '<span class="ht-dot done"></span> Day complete';
@@ -432,9 +432,9 @@ async function loadEmployeePerformanceBoard(profile, today) {
         : 0;
       const att = attMap[u.user_id];
       const attLabel = att
-        ? (att.check_out ? 'Present (out)' : att.status === 'Late' ? 'Late' : 'Present')
+        ? (att.check_out ? 'Present (out)' : displayAttendanceStatus(att.status, u.role) === 'Late' ? 'Late' : 'Present')
         : 'Not in';
-      const attClass = att ? (att.status === 'Late' ? 'warn' : 'success') : 'danger';
+      const attClass = att ? (displayAttendanceStatus(att.status, u.role) === 'Late' ? 'warn' : 'success') : 'danger';
       const rep = reportToday[u.user_id];
       const repOk = rep && (!rep.status || rep.status === 'Submitted' || rep.status === 'Reviewed');
       const repLabel = repOk ? '✓' : (rep ? 'Draft' : '—');
@@ -625,7 +625,7 @@ async function openEmployeeProgressModal(userId, days = 30) {
             <p class="text-secondary mb-0" style="font-size:0.78rem;">How work unfolded — check-ins, task completions, reports.</p>
           </div>
           <div id="prog-visual-timeline" style="position:relative;padding-left:1.25rem;border-left:2px solid var(--border-color);">
-            ${buildVisualTimeline(tasks || [], reports || [], attendance || [], activity || [], today)}
+            ${buildVisualTimeline(tasks || [], reports || [], attendance || [], activity || [], today, user?.role)}
           </div>
         </div>
 
@@ -651,7 +651,7 @@ async function openEmployeeProgressModal(userId, days = 30) {
 }
 
 /** Build a visual vertical timeline of key events for one employee */
-function buildVisualTimeline(tasks, reports, attendance, activity, today) {
+function buildVisualTimeline(tasks, reports, attendance, activity, today, personRole) {
   const events = [];
 
   (attendance || []).forEach((a) => {
@@ -662,7 +662,7 @@ function buildVisualTimeline(tasks, reports, attendance, activity, today) {
         type: 'checkin',
         icon: 'fa-fingerprint',
         color: '#2fd889',
-        label: `Checked in${a.status === 'Late' ? ' (Late)' : ''}`,
+        label: `Checked in${displayAttendanceStatus(a.status, personRole) === 'Late' ? ' (Late)' : ''}`,
         detail: a.check_out ? `Out ${fmtDateTime(a.check_out)} · ${a.working_hours || '?'}h` : 'Still in',
       });
     }

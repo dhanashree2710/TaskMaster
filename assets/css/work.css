@@ -150,3 +150,39 @@ b.pres-dot { margin: 0 0.25rem 0 0.6rem; vertical-align: middle; }
 .phone-input span { display: grid; place-items: center; padding: 0 0.8rem; border: 1px solid var(--border-color); border-right: 0; border-radius: 12px 0 0 12px; background: var(--bg-app); font-weight: 600; color: var(--text-secondary); font-size: 0.88rem; }
 .phone-input input { border-radius: 0 12px 12px 0 !important; padding-left: 0.8rem !important; flex: 1; }
 .notif-dot { min-width: 16px; height: 16px; width: auto !important; padding: 0 3px; border-radius: 9px !important; font-size: 0.6rem; font-weight: 800; color: #fff; place-items: center; line-height: 1; top: 2px !important; right: 2px !important; }
+
+/* ---------- Teams & team leaders ---------- */
+.team-card { cursor: pointer; padding: 1.2rem !important; display: flex; flex-direction: column; gap: 0.45rem; }
+.team-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-glow); border-color: var(--brand); }
+.team-card.mine { border-color: rgba(217, 119, 6, 0.45); background: linear-gradient(160deg, rgba(250, 204, 21, 0.1), var(--bg-surface) 55%); }
+.team-card-top { display: flex; justify-content: space-between; align-items: center; }
+.team-badge { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 1.1rem; color: #fff; background: linear-gradient(135deg, #f59e0b, #ec4899); box-shadow: 0 8px 18px rgba(236, 72, 153, 0.28); flex-shrink: 0; }
+.team-badge.group { background: linear-gradient(135deg, #6366f1, #22d3ee); box-shadow: 0 8px 18px rgba(99, 102, 241, 0.28); }
+.team-badge.big { width: 54px; height: 54px; border-radius: 16px; font-size: 1.3rem; }
+.team-leader-row { display: flex; align-items: center; gap: 0.55rem; padding: 0.5rem 0.65rem; border-radius: 12px; background: var(--bg-app); }
+.team-leader-row div { display: flex; flex-direction: column; line-height: 1.2; }
+.team-leader-row small { font-size: 0.68rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
+.team-leader-row strong { font-size: 0.86rem; }
+.team-stats { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.3rem; }
+.team-stats strong { color: var(--text-primary); font-family: var(--font-mono); }
+.team-today { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem; }
+.tt-person { display: flex; align-items: center; gap: 0.55rem; padding: 0.5rem 0.65rem; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-surface); }
+.tt-person div { display: flex; flex-direction: column; min-width: 0; }
+.tt-person strong { font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-person small { font-size: 0.72rem; color: var(--text-secondary); }
+.tt-person.in { border-left: 3px solid #22c55e; }
+.tt-person.out { border-left: 3px solid #f59e0b; }
+.view-only-note { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.9rem; margin-bottom: 1rem; border-radius: 12px; background: var(--brand-soft); color: var(--brand); font-size: 0.82rem; font-weight: 600; }
+.leader-field label i { color: #d97706; }
+.sub-h .ms-auto { margin-left: auto; }
+.sub-h { display: flex; align-items: center; gap: 0.5rem; }
+.te-upload-result { display: flex; gap: 0.55rem; align-items: flex-start; margin-top: 0.5rem; padding: 0.55rem 0.75rem; border-radius: 12px; font-size: 0.82rem; }
+.te-upload-result.ok { background: rgba(34, 197, 94, 0.1); color: #15803d; }
+.te-upload-result.warn { background: rgba(245, 158, 11, 0.12); color: #b45309; }
+.te-upload-result small { color: var(--text-secondary); }
+.link-btn { background: none; border: 0; padding: 0; color: var(--brand); font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+.chip-mini.team-chip { background: rgba(236, 72, 153, 0.1); color: #be185d; }
+.chip-mini.team-chip.new { background: rgba(34, 197, 94, 0.12); color: #15803d; }
+.imp-pill.new { background: rgba(34, 197, 94, 0.1); color: #15803d; }
+.ti-team-fixed { padding: 0.7rem 1rem; border-radius: 12px; background: var(--brand-soft); color: var(--brand); font-weight: 700; }
+.ti-team-fixed small { color: var(--text-secondary); font-weight: 500; }

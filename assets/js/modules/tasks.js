@@ -8,13 +8,13 @@
 // ===========================================
 let TASKS_CACHE = [];
 let TASKS_VIEW = 'kanban';
-let TASK_CTX = { users: [], batches: [], members: [], canAssign: false, canManage: false, mentorBatchIds: [] };
+let TASK_CTX = { users: [], batches: [], members: [], teams: [], teamMembers: [], ledTeamIds: [], canAssign: false, canManage: false, mentorBatchIds: [] };
 
 const TASK_TYPES = ['Task', 'Story', 'Bug', 'Learning', 'Research', 'Review'];
 const TASK_TYPE_ICON = { Task: 'fa-square-check', Story: 'fa-bookmark', Bug: 'fa-bug', Learning: 'fa-graduation-cap', Research: 'fa-magnifying-glass', Review: 'fa-eye' };
 const TASK_SELECT = '*, assignee:users!tasks_assigned_to_fkey(user_id,user_name,user_email,role), assigner:users!tasks_assigned_by_fkey(user_id,user_name)';
 // Columns added by supabase/patch_tasks_jira_presence_push.sql — stripped if the patch isn't installed yet.
-const TASK_NEW_COLUMNS = ['task_type', 'batch_id', 'group_id', 'started_at', 'completed_at', 'import_source'];
+const TASK_NEW_COLUMNS = ['task_type', 'batch_id', 'group_id', 'started_at', 'completed_at', 'import_source', 'team_id', 'team_leader_id'];
 
 function taskKey(t) { return t && t.task_number ? `TM-${t.task_number}` : ''; }
 function taskTypeIcon(type) { return TASK_TYPE_ICON[type] || TASK_TYPE_ICON.Task; }
@@ -73,25 +73,47 @@ async function loadTaskContext(profile) {
   const roleMeta = ROLE_LABELS[profile.role] || ROLE_LABELS.Employee;
   const canManage = !!roleMeta.canManageTeam;
   const mentorBatches = (typeof currentProfile !== 'undefined' && currentProfile?.mentorOf) || [];
-  const [users, allBatches, members] = await Promise.all([
+  let [users, allBatches, members, allTeams, teamMembers] = await Promise.all([
     fetchActiveUsers().catch(() => []),
     fetchBatches().catch(() => []),
     sb.from('interns').select('intern_id, user_id, first_name, middle_name, last_name, batch_id, enrollment_no, status').not('batch_id', 'is', null)
       .then((r) => r.data || []).catch(() => []),
+    sb.from('teams').select('*').eq('status', 'Active').order('team_name').then((r) => (r.error ? null : r.data || [])).catch(() => null),
+    sb.from('team_members').select('team_id, user_id').then((r) => (r.error ? [] : r.data || [])).catch(() => []),
   ]);
+  const teamsTableOk = allTeams !== null; // false until patch_teams_team_leaders.sql is run
+  allTeams = allTeams || [];
   const mentorBatchIds = mentorBatches.map((b) => b.batch_id);
+  // Teams I lead or created (managers: all teams) — I can give tasks to these.
+  const myTeams = canManage ? allTeams : allTeams.filter((t) => t.team_leader_id === profile.user_id || t.created_by === profile.user_id);
+  const ledTeamIds = allTeams.filter((t) => t.team_leader_id === profile.user_id).map((t) => t.team_id);
+  const myTeamUserIds = new Set(teamMembers.filter((m) => myTeams.some((t) => t.team_id === m.team_id)).map((m) => m.user_id));
   TASK_CTX = {
     canManage,
-    canAssign: canManage || mentorBatchIds.length > 0,
+    canAssign: canManage || mentorBatchIds.length > 0 || myTeams.length > 0,
     mentorBatchIds,
+    teams: myTeams,
+    allTeams,
+    teamsTableOk,
+    teamMembers,
+    ledTeamIds,
     // Batches you may assign to (all for managers, your own for mentors); allBatches is for labels.
     batches: canManage ? allBatches : allBatches.filter((b) => mentorBatchIds.includes(b.batch_id)),
     allBatches,
     members: canManage ? members : members.filter((m) => mentorBatchIds.includes(m.batch_id)),
     // Mentors may only assign to their own batch members (and themselves).
-    users: canManage ? users : users.filter((u) => u.user_id === profile.user_id || members.some((m) => m.user_id === u.user_id && mentorBatchIds.includes(m.batch_id))),
+    // Team leaders: the members of the teams they lead.
+    users: canManage ? users : users.filter((u) => u.user_id === profile.user_id || myTeamUserIds.has(u.user_id)
+      || members.some((m) => m.user_id === u.user_id && mentorBatchIds.includes(m.batch_id))),
   };
   return TASK_CTX;
+}
+
+function teamLabel(teamId) {
+  return ((TASK_CTX.allTeams || []).find((t) => t.team_id === teamId) || {}).team_name || '';
+}
+function userName(userId) {
+  return ((TASK_CTX.users || []).find((u) => u.user_id === userId) || {}).user_name || '';
 }
 
 function batchLabel(batchId) {
@@ -147,9 +169,16 @@ async function loadTasks(profile, canManage) {
     // Me: my tasks, tasks I assigned, and (for mentors) everything in my batches.
     const parts = [`assigned_to.eq.${profile.user_id}`, `assigned_by.eq.${profile.user_id}`];
     if (mentorIds.length) parts.push(`batch_id.in.(${mentorIds.join(',')})`);
+    // Team leaders see every task they lead and everything given to their teams.
+    if (TASK_CTX.teamsReady !== false) parts.push(`team_leader_id.eq.${profile.user_id}`);
+    if ((TASK_CTX.ledTeamIds || []).length) parts.push(`team_id.in.(${TASK_CTX.ledTeamIds.join(',')})`);
     query = query.or(parts.join(','));
   }
   let { data, error } = await query;
+  if (error && !canManage && /team_/.test(error.message || '')) {
+    TASK_CTX.teamsReady = false; // teams patch not installed yet
+    return loadTasks(profile, canManage);
+  }
   if (error && !canManage && /batch_id/.test(error.message || '')) {
     ({ data, error } = await sb.from('tasks').select(TASK_SELECT).or(`assigned_to.eq.${profile.user_id},assigned_by.eq.${profile.user_id}`).order('due_date', { ascending: true }));
   }
@@ -392,6 +421,11 @@ function personPickerHtml(prefix) {
       <div class="seg-control mb-2" id="${prefix}-mode">
         <button type="button" data-mode="people" class="active"><i class="fa-solid fa-user"></i> People</button>
         ${TASK_CTX.batches.length ? '<button type="button" data-mode="batch"><i class="fa-solid fa-layer-group"></i> Batch</button>' : ''}
+        ${(TASK_CTX.teams || []).length ? '<button type="button" data-mode="team"><i class="fa-solid fa-people-group"></i> Team</button>' : ''}
+      </div>
+      <div id="${prefix}-team-wrap" style="display:none;" class="mb-2">
+        <select class="form-control-glass" id="${prefix}-team"><option value="">Choose a team…</option>
+          ${(TASK_CTX.teams || []).map((t) => `<option value="${t.team_id}">${escapeHtml(t.team_name)}</option>`).join('')}</select>
       </div>
       <div id="${prefix}-batch-wrap" style="display:none;" class="mb-2">
         <select class="form-control-glass" id="${prefix}-batch"><option value="">Choose a batch…</option>
@@ -408,11 +442,16 @@ function personPickerHtml(prefix) {
 }
 
 function wirePersonPicker(prefix, profile, onChange) {
-  const state = { mode: 'people', batchId: '', picked: new Set() };
+  const state = { mode: 'people', batchId: '', teamId: '', picked: new Set() };
   if (!TASK_CTX.canAssign) state.picked.add(profile.user_id);
   const memberUsers = (batchId) => TASK_CTX.members.filter((m) => m.batch_id === batchId && m.user_id && (m.status || 'Active') === 'Active')
     .map((m) => ({ user_id: m.user_id, user_name: fullName(m), role: 'Intern', sub: m.enrollment_no ? 'Roll ' + m.enrollment_no : '' }));
-  const pool = () => (state.mode === 'batch' ? (state.batchId ? memberUsers(state.batchId) : []) : TASK_CTX.users.map((u) => ({ ...u, sub: u.role })));
+  const teamUsers = (teamId) => (TASK_CTX.teamMembers || []).filter((m) => m.team_id === teamId)
+    .map((m) => TASK_CTX.users.find((u) => u.user_id === m.user_id)).filter(Boolean)
+    .map((u) => ({ ...u, sub: u.role + ((TASK_CTX.teams.find((t) => t.team_id === teamId) || {}).team_leader_id === u.user_id ? ' · Team leader' : '') }));
+  const pool = () => (state.mode === 'batch' ? (state.batchId ? memberUsers(state.batchId) : [])
+    : state.mode === 'team' ? (state.teamId ? teamUsers(state.teamId) : [])
+      : TASK_CTX.users.map((u) => ({ ...u, sub: u.role })));
   const draw = () => {
     const q = (document.getElementById(`${prefix}-search`).value || '').toLowerCase();
     const rows = pool().filter((u) => !q || (u.user_name || '').toLowerCase().includes(q));
@@ -420,16 +459,19 @@ function wirePersonPicker(prefix, profile, onChange) {
     list.innerHTML = rows.length ? rows.map((u) => `
       <label class="pick-row"><input type="checkbox" value="${u.user_id}" ${state.picked.has(u.user_id) ? 'checked' : ''} />
         ${avatarHtml(u.user_name, null, 28)}<span><strong>${escapeHtml(u.user_name)}</strong><small>${escapeHtml(u.sub || '')}</small></span></label>`).join('')
-      : `<p class="text-secondary p-3 mb-0">${state.mode === 'batch' && !state.batchId ? 'Choose a batch to see its students.' : 'Nobody to show.'}</p>`;
+      : `<p class="text-secondary p-3 mb-0">${state.mode === 'batch' && !state.batchId ? 'Choose a batch to see its students.' : state.mode === 'team' && !state.teamId ? 'Choose a team to see its members.' : 'Nobody to show.'}</p>`;
     list.querySelectorAll('input').forEach((cb) => cb.addEventListener('change', () => { cb.checked ? state.picked.add(cb.value) : state.picked.delete(cb.value); count(); }));
     count();
   };
-  const count = () => { document.getElementById(`${prefix}-count`).textContent = `${state.picked.size} selected${state.mode === 'batch' && state.batchId ? ` from ${batchLabel(state.batchId)}` : ''}`; onChange && onChange(state); };
+  const count = () => { document.getElementById(`${prefix}-count`).textContent = `${state.picked.size} selected${state.mode === 'batch' && state.batchId ? ` from ${batchLabel(state.batchId)}` : state.mode === 'team' && state.teamId ? ` from ${teamLabel(state.teamId)}` : ''}`; onChange && onChange(state); };
   document.querySelectorAll(`#${prefix}-mode [data-mode]`).forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll(`#${prefix}-mode [data-mode]`).forEach((x) => x.classList.toggle('active', x === b));
     state.mode = b.dataset.mode;
     state.picked.clear();
     document.getElementById(`${prefix}-batch-wrap`).style.display = state.mode === 'batch' ? '' : 'none';
+    document.getElementById(`${prefix}-team-wrap`).style.display = state.mode === 'team' ? '' : 'none';
+    if (state.mode !== 'team') state.teamId = '';
+    if (state.mode !== 'batch') state.batchId = '';
     draw();
   }));
   document.getElementById(`${prefix}-batch`)?.addEventListener('change', (e) => {
@@ -437,10 +479,21 @@ function wirePersonPicker(prefix, profile, onChange) {
     state.picked = new Set(memberUsers(state.batchId).map((u) => u.user_id)); // default: whole batch
     draw();
   });
+  document.getElementById(`${prefix}-team`)?.addEventListener('change', (e) => {
+    state.teamId = e.target.value;
+    state.picked = new Set(teamUsers(state.teamId).map((u) => u.user_id)); // default: whole team
+    draw();
+  });
   document.getElementById(`${prefix}-search`).addEventListener('input', draw);
   document.getElementById(`${prefix}-all`).addEventListener('click', () => { pool().forEach((u) => state.picked.add(u.user_id)); draw(); });
   document.getElementById(`${prefix}-none`).addEventListener('click', () => { state.picked.clear(); draw(); });
   draw();
+  state.setTeam = (teamId) => {
+    const btn = document.querySelector(`#${prefix}-mode [data-mode="team"]`);
+    if (btn) btn.click();
+    const sel = document.getElementById(`${prefix}-team`);
+    if (sel) { sel.value = teamId; sel.dispatchEvent(new Event('change')); }
+  };
   state.setBatch = (batchId) => {
     const btn = document.querySelector(`#${prefix}-mode [data-mode="batch"]`);
     if (btn) btn.click();
@@ -481,6 +534,10 @@ async function openTaskModal(profile, opts = {}) {
           </div>
           <div>
             <div class="field"><label>Assign to *</label>${canAssign ? personPickerHtml('nt-pick') : `<div class="answer-box mb-0">${avatarHtml(profile.user_name, null, 26)} ${escapeHtml(profile.user_name)} (you)</div>`}</div>
+            ${canAssign ? `<div class="field leader-field"><label><i class="fa-solid fa-crown"></i> Team leader <small class="text-secondary">(optional)</small></label>
+              <select class="form-control-glass" id="nt-leader"><option value="">No team leader</option>
+                ${TASK_CTX.users.map((u) => `<option value="${u.user_id}">${escapeHtml(u.user_name)} · ${escapeHtml(u.role)}</option>`).join('')}</select>
+              <small class="text-secondary">Leads this work: sees everyone's progress, hours and attendance, updates status and approves extensions.</small></div>` : ''}
             <div class="field">
               <label>Attach files <span class="text-secondary" style="font-weight:400;">(optional)</span></label>
               <input type="file" id="nt-files" multiple hidden />
@@ -500,11 +557,20 @@ async function openTaskModal(profile, opts = {}) {
 
   let picker = { picked: new Set([profile.user_id]), mode: 'people', batchId: '' };
   if (canAssign) {
+    let lastTeam = '';
     picker = wirePersonPicker('nt-pick', profile, (st) => {
       const n = st.picked.size;
       document.getElementById('nt-summary').textContent = n > 1 ? `Creates ${n} tasks — one for each person, each with its own progress.` : '';
+      // Picking a team pre-fills its leader.
+      if (st.mode === 'team' && st.teamId && st.teamId !== lastTeam) {
+        const team = TASK_CTX.teams.find((t) => t.team_id === st.teamId);
+        const sel = document.getElementById('nt-leader');
+        if (team && team.team_leader_id && sel) sel.value = team.team_leader_id;
+      }
+      lastTeam = st.teamId;
     });
     if (opts.batchId) picker.setBatch(opts.batchId);
+    if (opts.teamId) picker.setTeam(opts.teamId);
   }
 
   let pendingFiles = [];
@@ -544,6 +610,8 @@ async function openTaskModal(profile, opts = {}) {
       progress: 0,
       group_id: groupId,
       batch_id: picker.mode === 'batch' && picker.batchId ? picker.batchId : null,
+      team_id: picker.mode === 'team' && picker.teamId ? picker.teamId : null,
+      team_leader_id: document.getElementById('nt-leader')?.value || null,
     };
     // A person-mode task for one batch member still belongs to that batch.
     const memberBatch = (uid) => TASK_CTX.members.find((m) => m.user_id === uid)?.batch_id || null;
@@ -569,6 +637,9 @@ async function openTaskModal(profile, opts = {}) {
     }
     (inserted || []).forEach((r) => logTaskActivity(r.task_id, 'created', null, title, { batch_id: base.batch_id }));
     const where = base.batch_id ? ` (${batchLabel(base.batch_id)})` : '';
+    if (base.team_leader_id && base.team_leader_id !== profile.user_id) {
+      await notifyUsers([base.team_leader_id], 'You are team leader', `${profile.user_name} made you team leader for "${title}" (${assigneeIds.length} ${assigneeIds.length === 1 ? 'person' : 'people'}${base.team_id ? ', ' + teamLabel(base.team_id) : ''}) — due ${fmtDate(due)}`, 'page-teams');
+    }
     await notifyUsers(assigneeIds.filter((id) => id !== profile.user_id), 'New task assigned', `${profile.user_name} assigned you "${title}"${where} — due ${fmtDate(due)}`, 'page-tasks');
     await logActivity(profile.user_id, `Created task "${title}"${assigneeIds.length > 1 ? ` for ${assigneeIds.length} people` : ''}${where}`);
     showToast(assigneeIds.length > 1 ? `Task created for ${assigneeIds.length} people.` : 'Task created.', 'success');
@@ -593,8 +664,10 @@ async function openTaskDetail(taskId) {
   const realStatus = t._realStatus || t.status;
   const isOwner = t.assigned_to === profile.user_id;
   const isMentor = !!t.batch_id && (TASK_CTX.mentorBatchIds || []).includes(t.batch_id);
+  // Team leader: follows and steers the work (status, progress, extensions), but can't reassign or delete.
+  const isLeader = !!profile.user_id && (t.team_leader_id === profile.user_id || (!!t.team_id && (TASK_CTX.ledTeamIds || []).includes(t.team_id)));
   const canEdit = canManage || t.assigned_by === profile.user_id || isMentor;
-  const canWork = canEdit || isOwner;
+  const canWork = canEdit || isOwner || isLeader;
 
   const [{ data: checklist }, { data: files }, logsRes, commentsRes, historyRes] = await Promise.all([
     sb.from('task_checklists').select('*').eq('task_id', taskId).order('created_at'),
@@ -674,6 +747,10 @@ async function openTaskDetail(taskId) {
             <div class="js-field"><label>Assignee</label>
               ${canEdit ? `<select class="form-control-glass sm" id="td-assignee">${users.map((u) => `<option value="${u.user_id}" ${u.user_id === t.assigned_to ? 'selected' : ''}>${escapeHtml(u.user_name)}</option>`).join('')}${users.some((u) => u.user_id === t.assigned_to) ? '' : `<option value="${t.assigned_to}" selected>${escapeHtml(t.assignee?.user_name || 'Current')}</option>`}</select>`
                 : `<div class="js-val">${avatarHtml(t.assignee?.user_name || '?', null, 24)} ${escapeHtml(t.assignee?.user_name || '-')}</div>`}</div>
+            <div class="js-field"><label><i class="fa-solid fa-crown" style="color:#d97706;"></i> Team leader</label>
+              ${canEdit ? `<select class="form-control-glass sm" id="td-leader"><option value="">None</option>${users.map((u) => `<option value="${u.user_id}" ${u.user_id === t.team_leader_id ? 'selected' : ''}>${escapeHtml(u.user_name)}</option>`).join('')}${t.team_leader_id && !users.some((u) => u.user_id === t.team_leader_id) ? `<option value="${t.team_leader_id}" selected>Current leader</option>` : ''}</select>`
+                : `<div class="js-val">${t.team_leader_id ? `${avatarHtml(userName(t.team_leader_id) || 'Leader', null, 24)} ${escapeHtml(userName(t.team_leader_id) || 'Team leader')}${isLeader ? ' <span class="chip-mini">you</span>' : ''}` : '<span class="text-secondary">None</span>'}</div>`}
+              ${t.team_id ? `<small class="text-secondary"><i class="fa-solid fa-people-group"></i> ${escapeHtml(teamLabel(t.team_id))}</small>` : ''}</div>
             <div class="js-field"><label>Reporter</label><div class="js-val">${avatarHtml(t.assigner?.user_name || '?', null, 24)} ${escapeHtml(t.assigner?.user_name || '-')}</div></div>
             <div class="js-2">
               <div class="js-field"><label>Type</label>${sel('td-type', TASK_TYPES, t.task_type || 'Task')}</div>
@@ -699,7 +776,7 @@ async function openTaskDetail(taskId) {
               <input type="date" class="form-control-glass sm mt-2" id="td-ext-date" />
               <input type="text" class="form-control-glass sm mt-2" id="td-ext-reason" placeholder="Reason" />
               <button class="btn-sm-ghost mt-2 w-100" id="td-ext-submit">Request extension</button></details>` : ''}
-            ${t.extension_requested && canEdit ? `
+            ${t.extension_requested && (canEdit || isLeader) ? `
             <div class="js-ext-req"><strong>Extension requested</strong> to ${fmtDate(t.extended_date)} — ${escapeHtml(t.extension_reason || '')}
               <div class="d-flex gap-2 mt-2"><button class="btn-sm-gradient" id="td-ext-approve">Approve</button><button class="btn-sm-ghost" id="td-ext-reject">Reject</button></div></div>` : ''}
           </aside>
@@ -807,7 +884,7 @@ async function openTaskDetail(taskId) {
     if (!date || !reason) return showToast('Add a date and reason.', 'error');
     await sb.from('tasks').update({ extension_requested: true, extension_reason: reason, extended_date: date, approval_status: 'Pending' }).eq('task_id', taskId);
     logTaskActivity(taskId, 'requested extension', t.due_date, date, { reason });
-    await notifyUsers([t.assigned_by], 'Extension requested', `${profile.user_name} requested more time on "${t.title}"`, 'page-tasks');
+    await notifyUsers([...new Set([t.assigned_by, t.team_leader_id])].filter(Boolean), 'Extension requested', `${profile.user_name} requested more time on "${t.title}"`, 'page-tasks');
     showToast('Extension requested.', 'success');
     closeModal('modal-task-detail');
     loadTasks(profile, canManage);
@@ -857,6 +934,7 @@ async function openTaskDetail(taskId) {
         patch.description = document.getElementById('td-desc')?.value?.trim() || null;
         const newAssignee = document.getElementById('td-assignee')?.value;
         if (newAssignee) patch.assigned_to = newAssignee;
+        if (document.getElementById('td-leader')) patch.team_leader_id = document.getElementById('td-leader').value || null;
         if (document.getElementById('td-dept')) patch.department_id = document.getElementById('td-dept').value || null;
         patch.priority = document.getElementById('td-priority').value;
         patch.task_type = document.getElementById('td-type').value;
@@ -871,19 +949,23 @@ async function openTaskDetail(taskId) {
       if (error) return showToast(error.message || 'Could not save task.', 'error');
 
       // History + notifications
-      const changes = [['status', realStatus, status], ['progress', t.progress || 0, patch.progress], ['assignee', t.assigned_to, patch.assigned_to], ['due date', t.due_date, patch.due_date], ['priority', t.priority, patch.priority]];
+      const changes = [['team leader', t.team_leader_id, patch.team_leader_id], ['status', realStatus, status], ['progress', t.progress || 0, patch.progress], ['assignee', t.assigned_to, patch.assigned_to], ['due date', t.due_date, patch.due_date], ['priority', t.priority, patch.priority]];
       changes.forEach(([name, a, b]) => {
         if (b !== undefined && String(a ?? '') !== String(b ?? '')) {
-          const label = name === 'assignee' ? (users.find((u) => u.user_id === b)?.user_name || b) : b;
-          const old = name === 'assignee' ? (t.assignee?.user_name || a) : a;
+          const nm = (id) => users.find((u) => u.user_id === id)?.user_name || id || 'none';
+          const label = name === 'assignee' || name === 'team leader' ? nm(b) : b;
+          const old = name === 'assignee' ? (t.assignee?.user_name || a) : name === 'team leader' ? nm(a) : a;
           logTaskActivity(taskId, `changed ${name}`, old, label);
         }
       });
       if (status === 'Completed' && realStatus !== 'Completed') {
         const late = t.due_date && officeTodayStr() > t.due_date;
-        await notifyUsers([t.assigned_by].filter((id) => id !== profile.user_id), late ? 'Task completed (late)' : 'Task completed on time', `${profile.user_name} completed "${patch.title || t.title}"`, 'page-tasks');
-      } else if (status !== realStatus && t.assigned_by !== profile.user_id) {
-        await notifyUsers([t.assigned_by], 'Task status changed', `${profile.user_name} moved "${t.title}" to ${status}`, 'page-tasks');
+        await notifyUsers([...new Set([t.assigned_by, t.team_leader_id])].filter((id) => id && id !== profile.user_id), late ? 'Task completed (late)' : 'Task completed on time', `${profile.user_name} completed "${patch.title || t.title}"`, 'page-tasks');
+      } else if (status !== realStatus) {
+        await notifyUsers([...new Set([t.assigned_by, t.team_leader_id, t.assigned_to])].filter((id) => id && id !== profile.user_id), 'Task status changed', `${profile.user_name} moved "${t.title}" to ${status}`, 'page-tasks');
+      }
+      if (patch.team_leader_id && patch.team_leader_id !== t.team_leader_id && patch.team_leader_id !== profile.user_id) {
+        await notifyUsers([patch.team_leader_id], 'You are team leader', `${profile.user_name} made you team leader for "${patch.title || t.title}"`, 'page-teams');
       }
       if (patch.assigned_to && patch.assigned_to !== t.assigned_to) {
         await notifyUsers([patch.assigned_to], 'Task assigned to you', `${profile.user_name} assigned you "${patch.title || t.title}"`, 'page-tasks');

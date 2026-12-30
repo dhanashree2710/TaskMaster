@@ -1,6 +1,7 @@
 const MODULES = [
   { id: 'page-tasks', label: 'Tasks', icon: 'fa-solid fa-list-check', group: 'Work' },
   { id: 'page-performance', label: 'Performance', icon: 'fa-solid fa-ranking-star', requiresManage: true, group: 'Work' },
+  { id: 'page-teams', label: 'Teams', icon: 'fa-solid fa-people-group', requiresTeams: true, group: 'Work' },
   { id: 'page-attendance', label: 'Attendance', icon: 'fa-solid fa-qrcode', group: 'Work' },
   { id: 'page-leave', label: 'Leave', icon: 'fa-regular fa-calendar-check', group: 'Work' },
   { id: 'page-reports', label: 'Reports', icon: 'fa-solid fa-chart-column', group: 'Work' },
@@ -25,6 +26,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   currentProfile = auth.profile || { user_name: 'User', role: 'Employee' };
   // Staff who mentor a batch get a "My Batches" page even without manager rights.
   try { currentProfile.mentorOf = await fetchMentoredBatches(currentProfile.user_id); } catch (_) { currentProfile.mentorOf = []; }
+  // Team leaders (of a team or of any task group) get the Teams page.
+  try { currentProfile.leads = typeof fetchLeadership === 'function' ? await fetchLeadership(currentProfile.user_id) : { teams: [], taskGroups: 0 }; } catch (_) { currentProfile.leads = { teams: [], taskGroups: 0 }; }
 
   renderUserChrome(currentProfile);
   applyChromeAvatar(currentProfile);
@@ -845,6 +848,7 @@ async function initAllModules(profile) {
   const initializers = [
     ['page-tasks', 'initTasks', true],
     ['page-performance', 'initPerformance', roleMeta.canManageTeam],
+    ['page-teams', 'initTeams', typeof canSeeTeamsPage === 'function' && canSeeTeamsPage(profile)],
     ['page-employees', 'initEmployees', roleMeta.canManageTeam],
     ['page-interns', 'initInterns', roleMeta.canManageTeam],
     ['page-attendance', 'initAttendance', true],
@@ -915,6 +919,7 @@ function navItemsFor(profile) {
     if (m.requiresAdmin) return roleMeta.isAdmin;
     if (m.requiresRegister) return canRegisterUsers(profile);
     if (m.requiresMentor) return isMentorOnly(profile);
+    if (m.requiresTeams) return typeof canSeeTeamsPage === 'function' && canSeeTeamsPage(profile);
     if (m.requiresManage) return roleMeta.canManageTeam;
     return true;
   });
@@ -981,6 +986,7 @@ function renderModuleSections(profile) {
   const renderers = {
     'page-tasks': 'renderTasksSection',
     'page-performance': 'renderPerformanceSection',
+    'page-teams': 'renderTeamsSection',
     'page-employees': 'renderEmployeesSection',
     'page-interns': 'renderInternsSection',
     'page-attendance': 'renderAttendanceSection',

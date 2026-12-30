@@ -13,6 +13,24 @@ Supabase Auth has been removed from the app flow. Login and registration use onl
 - `forgot-password.html` is now an access-help page that checks whether an email exists.
 - `reset-password.html` explains that password changes are managed by admins/managers.
 
+## What's new in v4 — Teams & team leaders
+
+**Setup:** run `supabase/patch_teams_team_leaders.sql` once in the Supabase SQL editor (after the v3 Jira patch).
+
+- **Teams** page (menu → Work → Teams): managers, admins and batch mentors create a team with a name, a **team leader** and members (pick people, or add a whole batch at once).
+- **Give a task to a team:** Tasks → New task → Assign to → **Team**. Everyone in the team gets their own copy; the team's leader is filled in automatically.
+- **Any task can have a team leader:** in New task, pick "Team leader (optional)" — useful for a task given to several people without making a team ("task group").
+- **Excel task upload with names:** the template (Tasks → Import, or Teams → Upload tasks & teams) is a real Excel file with a **People** sheet (name, email, roll no, batch) and a **Teams** sheet to copy from. Columns: Title, Description, **Assign To** (names / roll numbers / emails, several separated by `;`), Batch Code, **Team**, **Team Leader**, Type, Priority, Start Date, Due Date, Estimated Hours, Checklist.
+  - Team = an existing team → everyone in it gets the task and its leader leads it.
+  - Team = a new name → that team is created from the Assign To people, with the Team Leader given on the row.
+  - Same name for two people → use roll number or email (the review screen tells you).
+- **Upload tasks for one team:** open a team → **Upload tasks**. Leave Assign To empty for the whole team, or write names for some members.
+- **Upload a member list when creating a team:** New team → **Upload member list** (Excel/CSV, one person per row: Name, Roll No or Email; put "Yes" in a Team Leader column to set the leader). Sample: `samples/team-members-template.csv`.
+- **What the team leader can do:** see all of the team's tasks on the Tasks page and on the team page (progress, hours logged, on-time rate, timeline, member ranking), assign new tasks to the team, update status/progress, approve extension requests, and get notified when members change status or finish.
+- **What the team leader can't do:** delete tasks, change who a task is assigned to, or edit the team itself.
+- **Attendance is view-only for leaders:** the team page shows who's in today and a monthly register (P/L/HD/A/H; students only P/A) with CSV export. Corrections are still made by admins on the Attendance page.
+- The Teams page appears for managers, admins, mentors and anyone who leads a team or a task group. Ordinary members don't see it.
+
 ## What's new in v3 — Jira-style work tracking
 
 Run **`supabase/patch_tasks_jira_presence_push.sql`** once in the Supabase SQL editor (after `patch_batches_assignments_qr.sql`). Safe to re-run. Until you run it the app keeps working, but tasks won't store their batch, type or timings.

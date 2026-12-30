@@ -35,7 +35,8 @@ function perfWorkingDays(from, to, holidays) {
 }
 
 // people: [{ user_id, user_name, role, batch_id? }]
-async function computePerformance(people, from, to) {
+// opts.taskFilter(task) limits scoring to some tasks (e.g. one team's); opts.extraCols adds task columns.
+async function computePerformance(people, from, to, opts = {}) {
   const ids = people.map((p) => p.user_id).filter(Boolean);
   if (!ids.length) return [];
   const today = officeTodayStr();
@@ -43,14 +44,15 @@ async function computePerformance(people, from, to) {
   const many = async (build) => (await Promise.all(chunk(ids).map((c) => build(c).then((r) => (r.error ? [] : r.data || [])).catch(() => [])))).flat();
 
   const [tasks, logs, att, reports, holRes] = await Promise.all([
-    many((c) => sb.from('tasks').select('task_id, title, assigned_to, status, progress, start_date, due_date, completed_date, completed_at, estimated_hours, actual_hours, extended_date, approval_status, batch_id, task_number, task_type, priority').in('assigned_to', c).gte('due_date', from).lte('due_date', to)),
-    many((c) => sb.from('task_worklogs').select('user_id, hours, log_date').in('user_id', c).gte('log_date', from).lte('log_date', to)),
+    many((c) => sb.from('tasks').select('task_id, title, assigned_to, status, progress, start_date, due_date, completed_date, completed_at, estimated_hours, actual_hours, extended_date, approval_status, batch_id, task_number, task_type, priority' + (opts.extraCols ? ', ' + opts.extraCols : '')).in('assigned_to', c).gte('due_date', from).lte('due_date', to)),
+    many((c) => sb.from('task_worklogs').select('task_id, user_id, hours, log_date').in('user_id', c).gte('log_date', from).lte('log_date', to)),
     many((c) => sb.from('attendance').select('user_id, attendance_date, status').in('user_id', c).gte('attendance_date', from).lte('attendance_date', to)),
     many((c) => sb.from('daily_reports').select('user_id, report_date, status').in('user_id', c).gte('report_date', from).lte('report_date', to)),
     sb.from('holidays').select('holiday_date').gte('holiday_date', from).lte('holiday_date', to),
   ]);
   const working = perfWorkingDays(from, to, holRes.data || []);
-  const marked = markOverdue(tasks);
+  const marked = markOverdue(opts.taskFilter ? tasks.filter(opts.taskFilter) : tasks);
+  const scopedTaskIds = opts.taskFilter ? new Set(marked.map((t) => t.task_id)) : null;
 
   return people.map((p) => {
     const mine = marked.filter((t) => t.assigned_to === p.user_id);
@@ -59,7 +61,7 @@ async function computePerformance(people, from, to) {
     const late = done.length - onTime;
     const overdue = mine.filter((t) => t.status === 'Overdue').length;
     const avgProgress = mine.length ? Math.round(mine.reduce((s, t) => s + Number(t.progress || 0), 0) / mine.length) : 0;
-    const logged = logs.filter((l) => l.user_id === p.user_id).reduce((s, l) => s + Number(l.hours || 0), 0);
+    const logged = logs.filter((l) => l.user_id === p.user_id && (!scopedTaskIds || scopedTaskIds.has(l.task_id))).reduce((s, l) => s + Number(l.hours || 0), 0);
     const est = mine.reduce((s, t) => s + Number(t.estimated_hours || 0), 0);
     const present = new Set(att.filter((a) => a.user_id === p.user_id && a.status !== 'Absent').map((a) => a.attendance_date)).size;
     const reportsN = new Set(reports.filter((r) => r.user_id === p.user_id && (!r.status || r.status !== 'Draft')).map((r) => r.report_date)).size;

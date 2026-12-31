@@ -20,29 +20,37 @@ const MODULES = [
 let currentProfile = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const auth = await requireAuth();
+  let auth = null;
+  try { auth = await requireAuth(); } catch (err) {
+    if (typeof window.tmReportError === 'function') window.tmReportError('Login check (auth.js)', err);
+    return;
+  }
   if (!auth) return;
 
   currentProfile = auth.profile || { user_name: 'User', role: 'Employee' };
+  if (!currentProfile.role) currentProfile.role = 'Employee';
   // Staff who mentor a batch get a "My Batches" page even without manager rights.
   try { currentProfile.mentorOf = await fetchMentoredBatches(currentProfile.user_id); } catch (_) { currentProfile.mentorOf = []; }
   // Team leaders (of a team or of any task group) get the Teams page.
   try { currentProfile.leads = typeof fetchLeadership === 'function' ? await fetchLeadership(currentProfile.user_id) : { teams: [], taskGroups: 0 }; } catch (_) { currentProfile.leads = { teams: [], taskGroups: 0 }; }
 
-  renderUserChrome(currentProfile);
-  applyChromeAvatar(currentProfile);
-  renderNav(currentProfile);
-  renderModuleSections(currentProfile);
-  renderPermissionChrome(currentProfile);
-  wireNavigation();
-  wireSidebarToggle();
-  wireLogout();
-  openInitialPage();
-  if (typeof handlePendingQrLink === 'function') handlePendingQrLink(currentProfile);
-  await loadDashboardHome(currentProfile);
-  if (typeof startPresenceHeartbeat === 'function') startPresenceHeartbeat(currentProfile);
-  await initNotifications(currentProfile);
-  await initAllModules(currentProfile);
+  // Each start-up step runs on its own: one broken part must not leave the whole page blank.
+  const step = async (label, fn) => {
+    try { await fn(); } catch (err) {
+      console.error(`[TaskMaster] ${label} failed`, err);
+      if (typeof window.tmReportError === 'function') window.tmReportError(label, err);
+    }
+  };
+  await step('Profile', () => { renderUserChrome(currentProfile); applyChromeAvatar(currentProfile); });
+  await step('Menu', () => renderNav(currentProfile));
+  await step('Pages', () => renderModuleSections(currentProfile));
+  await step('Permissions', () => renderPermissionChrome(currentProfile));
+  await step('Navigation', () => { wireNavigation(); wireSidebarToggle(); wireLogout(); openInitialPage(); });
+  if (typeof handlePendingQrLink === 'function') await step('QR link', () => handlePendingQrLink(currentProfile));
+  await step('Home', () => loadDashboardHome(currentProfile));
+  if (typeof startPresenceHeartbeat === 'function') await step('Presence', () => startPresenceHeartbeat(currentProfile));
+  await step('Notifications', () => initNotifications(currentProfile));
+  await step('Modules', () => initAllModules(currentProfile));
 });
 
 async function loadDashboardHome(profile) {

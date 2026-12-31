@@ -16,9 +16,21 @@
         el.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;padding:12px 16px;border-radius:12px;background:#fff1f2;color:#9f1239;border:1px solid #fda4af;font:13px/1.5 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.15);max-height:40vh;overflow:auto';
         (document.body || document.documentElement).appendChild(el);
       }
-      el.innerHTML = '<b>Some app files did not load correctly:</b><br>' + problems.map(function (p) { return '&bull; ' + p.replace(/</g, '&lt;'); }).join('<br>') +
+      el.innerHTML = '<b>Something stopped the app from loading:</b> <button onclick="tmHardReload()" style="margin-left:8px;border:1px solid #fda4af;background:#fff;color:#9f1239;border-radius:8px;padding:2px 10px;cursor:pointer;font:inherit">Clear cache &amp; reload</button><br>' + problems.map(function (p) { return '&bull; ' + p.replace(/</g, '&lt;'); }).join('<br>') +
         '<br><small>Replace these files with the ones from the latest zip (or remove leftover &lt;&lt;&lt;&lt;&lt;&lt;&lt; / &gt;&gt;&gt;&gt;&gt;&gt;&gt; merge lines), then hard-refresh with Ctrl+Shift+R.</small>';
     }
+    // Errors while the app starts (not syntax errors) — show them instead of a blank page.
+    window.tmReportError = function (where, err) {
+      var msg = (err && (err.message || err.error_description || err.details)) || String(err);
+      var stack = err && err.stack ? String(err.stack).split('\n').filter(function (l) { return l.indexOf('/assets/js/') !== -1; })[0] || '' : '';
+      var at = stack ? ' (' + stack.split('/assets/js/')[1].replace(/\)$/, '') + ')' : '';
+      problems.push(where + ' — ' + msg + at);
+      if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+    };
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e.reason;
+      if (r && r.stack && String(r.stack).indexOf('/assets/js/') !== -1) window.tmReportError('Start-up error', r);
+    });
     window.addEventListener('error', function (e) {
       var url = e.filename || (e.target && e.target.src) || '';
       if (url.indexOf('/assets/js/') === -1) return; // only our own files
@@ -26,6 +38,16 @@
       problems.push(file + (e.lineno ? ' line ' + e.lineno : '') + (e.message ? ' — ' + e.message : ''));
       if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
     }, true);
+    // Unregister the offline cache and reload fresh files.
+    window.tmHardReload = function () {
+      var done = function () { location.reload(); };
+      try {
+        var jobs = [];
+        if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+        if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+        Promise.all(jobs).then(done, done);
+      } catch (_) { done(); }
+    };
   })();
 </script>
 <link rel="icon" href="assets/img/icons/favicon-48.png" />

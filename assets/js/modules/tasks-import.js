@@ -477,11 +477,18 @@ function openTaskImport(profile, opts = {}) {
         <div class="done-badge"><i class="fa-solid fa-check"></i></div>
         <h3>${created} task${created === 1 ? '' : 's'} created</h3>
         <p>${Object.keys(perUser).length} people were notified.${madeTeams.length ? ` New team${madeTeams.length === 1 ? '' : 's'}: ${madeTeams.map(escapeHtml).join(', ')}.` : ''}${failed.length ? ` ${failed.length} row(s) failed.` : ''}</p>
+        ${ok.some((r) => r.team) && document.getElementById('page-teams') ? '<button class="btn-sm-gradient mt-2" id="ti-open-teams"><i class="fa-solid fa-people-group"></i> Open Teams</button>' : ''}
         ${failed.length ? `<div class="tm-table-wrap mt-3" style="text-align:left;"><table class="tm-table"><thead><tr><th>Row</th><th>Task</th><th>Problem</th></tr></thead><tbody>${failed.map((r) => `<tr><td>${r.row}</td><td>${escapeHtml(r.title)}</td><td>${escapeHtml(r.note)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       </div>`;
     if (madeTeams.length) await loadTaskContext(profile).catch(() => {});
     loadTasks(profile, TASK_CTX.canManage);
+    document.getElementById('ti-open-teams')?.addEventListener('click', () => {
+      document.getElementById('modal-task-import')?.remove();
+      if (typeof TEAMS !== 'undefined') TEAMS.view = null;
+      if (typeof closeTeamView === 'function' && document.getElementById('team-view')) closeTeamView();
+      navigateTo('page-teams');
+    });
+    if (madeTeams.length && typeof loadTeams === 'function' && document.getElementById('teams-list')) loadTeams(profile).catch(() => {});
     if (typeof opts.onDone === 'function') opts.onDone();
-    else if (madeTeams.length && typeof loadTeams === 'function' && document.getElementById('teams-list')) loadTeams(profile).catch(() => {});
   });
 }

@@ -61,6 +61,27 @@ async function initTeams(profile) {
     });
   }
   await loadTeams(profile);
+  watchTeams(profile);
+}
+
+// Live refresh: a team created / edited anywhere (Excel import, another manager) shows up without reloading.
+let TEAMS_WATCH = null;
+let TEAMS_REFRESH_TIMER = null;
+function watchTeams(profile) {
+  if (TEAMS_WATCH || !sb.channel) return;
+  const refresh = () => {
+    clearTimeout(TEAMS_REFRESH_TIMER);
+    TEAMS_REFRESH_TIMER = setTimeout(() => {
+      if (typeof loadTaskContext === 'function') loadTaskContext(profile).catch(() => {});
+      if (!TEAMS.view) loadTeams(profile).catch(() => {});
+    }, 700);
+  };
+  try {
+    TEAMS_WATCH = sb.channel('teams-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_members' }, refresh)
+      .subscribe();
+  } catch (_) { /* realtime not available — the page still reloads when opened */ }
 }
 
 async function loadTeams(profile) {

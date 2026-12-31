@@ -1071,6 +1071,8 @@ function navigateTo(pageId) {
   });
   if (section && history.replaceState) history.replaceState(null, '', `#${pageId.replace('page-', '')}`);
   if (pageId === 'page-performance' && typeof loadPerformance === 'function' && typeof PERF !== 'undefined' && !PERF.loaded && document.getElementById('perf-table')) loadPerformance();
+  // Teams can be created from the Tasks import or by others: reload the list each time the page opens.
+  if (pageId === 'page-teams' && typeof loadTeams === 'function' && typeof TEAMS !== 'undefined' && !TEAMS.view && document.getElementById('teams-list')) loadTeams().catch(() => {});
 
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebar-backdrop').classList.remove('show');

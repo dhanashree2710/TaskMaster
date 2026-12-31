@@ -597,3 +597,174 @@ async function renderTeamMembers() {
     <p class="register-legend mt-2">Click a member for their full report.</p>`;
   body.querySelectorAll('[data-tv-person]').forEach((tr) => tr.addEventListener('click', () => openPersonReport(tr.dataset.tvPerson)));
 }
+
+// ===========================================
+// Team list from Excel / CSV
+//   Team | Team Leader | Members        (header row optional)
+//   FrontEnd 1 Group | Muskan Khan | Shravni Shelke
+//                    |             | ShriKrishna Yadav      ← blank team cell = same team
+//   FrontEnd 2 Group | Krishna Diwakar | Anjali Patel; Asina Kerketta
+// Members may also sit in one cell (separated by ; , or new lines) or across columns.
+// ===========================================
+function parseTeamListSheet(matrix) {
+  const rows = (matrix || []).map((r) => (r || []).map((c) => String(c == null ? '' : c).trim()));
+  const low = (c) => c.toLowerCase().replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let hi = -1, cTeam = -1, cLead = -1, cMem = -1;
+  for (let i = 0; i < Math.min(rows.length, 6); i++) {
+    const r = rows[i].map(low);
+    if (r.some((c) => /^(title|task|task name|task title|summary)$/.test(c))) return null; // a tasks sheet
+    const t = r.findIndex((c) => /^(team|group|team name|group name|teams|groups)$/.test(c));
+    const l = r.findIndex((c) => /(leader|lead|head|captain)/.test(c));
+    const m = r.findIndex((c, k) => k !== t && k !== l && /(member|student|intern|people|name)/.test(c));
+    if (t >= 0 && (l >= 0 || m >= 0)) { hi = i; cTeam = t; cLead = l; cMem = m; break; }
+  }
+  const width = Math.max(0, ...rows.map((r) => r.length));
+  if (hi < 0) { // no header: Team | Leader | Members…
+    if (width < 2) return null;
+    cTeam = 0; cLead = 1; cMem = 2;
+  }
+  const memberCols = [];
+  for (let k = 0; k < width; k++) {
+    if (k === cTeam || k === cLead) continue;
+    if (cMem >= 0 ? k >= cMem : k > Math.max(cTeam, cLead)) memberCols.push(k);
+  }
+  const teams = [];
+  let cur = null;
+  rows.slice(hi + 1).forEach((r) => {
+    const tn = r[cTeam] || '';
+    if (/^(team|group|team name)$/i.test(tn)) return; // repeated header
+    if (tn) { cur = { name: tn, leader: cLead >= 0 ? r[cLead] || '' : '', members: [] }; teams.push(cur); }
+    else if (cLead >= 0 && r[cLead] && cur && !cur.leader) cur.leader = r[cLead];
+    else if (cLead >= 0 && r[cLead] && cur) cur.members.push(r[cLead]); // a second name in the leader column → member
+    if (!cur) return;
+    memberCols.forEach((k) => String(r[k] || '').split(/[;\n,|]+/).map((x) => x.trim()).filter(Boolean).forEach((x) => {
+      if (!/^(members?|students?|names?)$/i.test(x) && !cur.members.some((y) => normPersonKey(y) === normPersonKey(x))) cur.members.push(x);
+    }));
+  });
+  const good = teams.filter((t) => t.name && (t.leader || t.members.length));
+  return good.length ? good : null;
+}
+
+async function openTeamListImport(profile, parsed, opts = {}) {
+  if (!TASK_CTX.users || !TASK_CTX.users.length) await loadTaskContext(profile).catch(() => {});
+  const users = TASK_CTX.users || [];
+  const [{ data: interns }, { data: existingTeams }, { data: existingMembers }] = await Promise.all([
+    sb.from('interns').select('user_id, first_name, middle_name, last_name, enrollment_no, email'),
+    sb.from('teams').select('*'),
+    sb.from('team_members').select('team_id, user_id'),
+  ]);
+  const finder = makePersonFinder(users, interns || []);
+  const tKey = (n) => normPersonKey(n).replace(/\b(group|team|squad)\b/g, '').replace(/[^a-z0-9]/g, '');
+  const findExisting = (n) => (existingTeams || []).find((t) => normPersonKey(t.team_name) === normPersonKey(n)) || (existingTeams || []).find((t) => tKey(t.team_name) && tKey(t.team_name) === tKey(n));
+  const userOpts = (sel) => users.map((u) => `<option value="${u.user_id}" ${u.user_id === sel ? 'selected' : ''}>${escapeHtml(u.user_name)} · ${escapeHtml(u.role || '')}</option>`).join('');
+
+  // model
+  const model = parsed.map((t, i) => {
+    const lead = t.leader ? finder.find(t.leader) : null;
+    const members = t.members.map((txt) => { const r = finder.find(txt); return { text: txt, userId: r.user ? r.user.user_id : '', error: r.error || '' }; });
+    const ex = findExisting(t.name);
+    return { i, name: t.name, leaderText: t.leader, leaderId: lead?.user ? lead.user.user_id : '', leaderError: lead?.error || '', members, existing: ex || null };
+  });
+
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <div class="tm-modal-backdrop show" id="modal-team-list" style="z-index:1650;">
+      <div class="tm-modal wide" style="max-width:980px;">
+        <div class="tm-modal-head"><div><h3><i class="fa-solid fa-people-group"></i> Create teams from your sheet</h3>
+          <p class="mb-0" style="font-size:0.82rem;">Found <strong>${model.length}</strong> team${model.length === 1 ? '' : 's'}${opts.fileName ? ` in ${escapeHtml(opts.fileName)}` : ''}. Names shown in red weren't found — pick the right person or leave them out.</p></div>
+          <button class="tm-modal-close" data-close-modal="modal-team-list">&times;</button></div>
+        <div id="tl-body" style="max-height:60vh;overflow:auto;"></div>
+        <div class="tm-modal-actions">
+          <span class="me-auto text-secondary" id="tl-sum" style="font-size:0.82rem;"></span>
+          <button class="btn-sm-ghost" data-close-modal="modal-team-list">Cancel</button>
+          <button class="btn-sm-gradient" id="tl-save"><i class="fa-solid fa-check"></i> Create teams</button>
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('modal-team-list')?.remove();
+  document.getElementById('modal-root').appendChild(wrap.firstElementChild);
+
+  const draw = () => {
+    document.getElementById('tl-body').innerHTML = model.map((t) => {
+      const have = new Set((existingMembers || []).filter((m) => t.existing && m.team_id === t.existing.team_id).map((m) => m.user_id));
+      const ok = t.members.filter((m) => m.userId);
+      const adds = ok.filter((m) => !have.has(m.userId)).length;
+      return `<div class="tl-team">
+        <div class="tl-team-head">
+          <div class="team-badge"><i class="fa-solid fa-people-group"></i></div>
+          <div class="tl-name"><strong>${escapeHtml(t.name)}</strong>
+            ${t.existing ? `<span class="badge-soft warning">Already exists as “${escapeHtml(t.existing.team_name)}”${t.existing.status === 'Archived' ? ' (archived — will be restored)' : ''} · adds ${adds} new member${adds === 1 ? '' : 's'}</span>` : '<span class="badge-soft success">New team</span>'}</div>
+          <div class="tl-leader"><label><i class="fa-solid fa-crown" style="color:#d97706;"></i> Leader${t.leaderText && !t.leaderId ? ` <span class="text-danger">“${escapeHtml(t.leaderText)}” not found</span>` : ''}</label>
+            <select class="form-select-tm ${t.leaderId ? '' : 'bad'}" data-tl-leader="${t.i}"><option value="">Choose the leader…</option>${userOpts(t.leaderId)}</select></div>
+        </div>
+        <div class="tl-members">${t.members.map((m, k) => m.userId && !m.picked
+          ? `<span class="tl-chip ok"><i class="fa-solid fa-check"></i> ${escapeHtml(userName(m.userId))}${normPersonKey(userName(m.userId)) !== normPersonKey(m.text) ? ` <small>(${escapeHtml(m.text)})</small>` : ''}</span>`
+          : `<span class="tl-chip ${m.userId ? 'ok' : 'bad'}"><i class="fa-solid ${m.userId ? 'fa-check' : 'fa-circle-question'}"></i> ${escapeHtml(m.text)}
+              <select data-tl-mem="${t.i}:${k}"><option value="">${m.userId ? 'Change…' : 'Not found — pick person…'}</option><option value="__skip">Leave out</option>${userOpts(m.userId)}</select></span>`).join('') || '<span class="text-secondary" style="font-size:0.8rem;">No members listed — only the leader will be in this team.</span>'}</div>
+      </div>`;
+    }).join('');
+    document.querySelectorAll('[data-tl-leader]').forEach((s) => s.addEventListener('change', () => { model[Number(s.dataset.tlLeader)].leaderId = s.value; draw(); }));
+    document.querySelectorAll('[data-tl-mem]').forEach((s) => s.addEventListener('change', () => {
+      const [ti, k] = s.dataset.tlMem.split(':').map(Number);
+      const m = model[ti].members[k];
+      if (s.value === '__skip') { model[ti].members.splice(k, 1); } else { m.userId = s.value; m.picked = true; }
+      draw();
+    }));
+    const ready = model.filter((t) => t.leaderId);
+    const missing = model.reduce((n, t) => n + t.members.filter((m) => !m.userId).length, 0);
+    document.getElementById('tl-sum').innerHTML = `${ready.length} of ${model.length} teams ready${model.length - ready.length ? ` · <span class="text-danger">${model.length - ready.length} need a leader</span>` : ''}${missing ? ` · ${missing} name${missing === 1 ? '' : 's'} not matched (will be left out)` : ''}`;
+    const btn = document.getElementById('tl-save');
+    btn.disabled = !ready.length;
+    btn.innerHTML = `<i class="fa-solid fa-check"></i> ${model.some((t) => t.existing) && !model.some((t) => !t.existing) ? 'Update' : 'Create'} ${ready.length} team${ready.length === 1 ? '' : 's'}`;
+  };
+  draw();
+
+  document.getElementById('tl-save').addEventListener('click', async () => {
+    const btn = document.getElementById('tl-save');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Saving…';
+    let made = 0, updated = 0;
+    const errors = [];
+    for (const t of model.filter((x) => x.leaderId)) {
+      const ids = new Set(t.members.map((m) => m.userId).filter(Boolean));
+      ids.add(t.leaderId);
+      let teamId;
+      if (t.existing) {
+        teamId = t.existing.team_id;
+        const patch = { team_leader_id: t.leaderId, status: 'Active' };
+        const { error } = await sb.from('teams').update(patch).eq('team_id', teamId);
+        if (error) { errors.push(`${t.name}: ${error.message}`); continue; }
+        if (t.existing.team_leader_id !== t.leaderId) await sb.from('tasks').update({ team_leader_id: t.leaderId }).eq('team_id', teamId).neq('status', 'Completed');
+        updated++;
+      } else {
+        const { data, error } = await sb.from('teams').insert({ team_name: t.name, team_leader_id: t.leaderId, created_by: profile.user_id, status: 'Active' }).select().single();
+        if (error || !data) { errors.push(`${t.name}: ${error ? error.message : 'not saved'}`); continue; }
+        teamId = data.team_id;
+        made++;
+      }
+      const have = new Set((existingMembers || []).filter((m) => m.team_id === teamId).map((m) => m.user_id));
+      const add = [...ids].filter((id) => !have.has(id));
+      if (add.length) {
+        const { error } = await sb.from('team_members').insert(add.map((user_id) => ({ team_id: teamId, user_id })));
+        if (error) errors.push(`${t.name} members: ${error.message}`);
+      }
+      if (t.leaderId !== profile.user_id && (!t.existing || t.existing.team_leader_id !== t.leaderId)) {
+        await notifyUsers([t.leaderId], 'You are a team leader', `${profile.user_name} made you leader of "${t.name}" (${ids.size} members).`, 'page-teams');
+      }
+      const newcomers = add.filter((id) => id !== t.leaderId && id !== profile.user_id);
+      if (newcomers.length) await notifyUsers(newcomers, 'Added to a team', `You joined "${t.name}". Team leader: ${userName(t.leaderId)}.`, 'page-tasks');
+    }
+    await logActivity(profile.user_id, `Team list upload: ${made} created, ${updated} updated`);
+    await loadTaskContext(profile).catch(() => {});
+    if (errors.length) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Try again';
+      showToast(/row-level security|permission/i.test(errors[0]) ? 'The database blocked saving teams. Run supabase/fix_teams_visibility.sql in Supabase.' : errors[0], 'error');
+    } else {
+      document.getElementById('modal-team-list')?.remove();
+      showToast(`${made ? `${made} team${made === 1 ? '' : 's'} created` : ''}${made && updated ? ', ' : ''}${updated ? `${updated} updated` : ''}.`, 'success');
+    }
+    if (document.getElementById('teams-list') && typeof TEAMS !== 'undefined' && !TEAMS.view) loadTeams(profile).catch(() => {});
+    if (!errors.length && typeof opts.onDone === 'function') opts.onDone();
+  });
+}

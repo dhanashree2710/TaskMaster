@@ -16,11 +16,15 @@ function normPersonKey(v) {
 }
 function makePersonFinder(users, interns) {
   const idx = new Map();
+  const loose = new Map(); // "first last" — so "Sakshi Dattatray Watpade" finds "Sakshi Watpade"
+  const firstLast = (k) => { const w = k.split(' ').filter(Boolean); return w.length > 1 ? `${w[0]} ${w[w.length - 1]}` : ''; };
   const add = (key, u) => {
     const k = normPersonKey(key);
     if (!k) return;
     if (!idx.has(k)) idx.set(k, new Map());
     idx.get(k).set(u.user_id, u);
+    const fl = k.includes('@') ? '' : firstLast(k);
+    if (fl) { if (!loose.has(fl)) loose.set(fl, new Map()); loose.get(fl).set(u.user_id, u); }
   };
   const byId = new Map((users || []).map((u) => [u.user_id, u]));
   (users || []).forEach((u) => { add(u.user_email, u); add(u.user_name, u); });
@@ -33,7 +37,8 @@ function makePersonFinder(users, interns) {
     add([m.first_name, m.last_name].filter(Boolean).join(' '), u);
   });
   const find = (raw) => {
-    const hits = idx.get(normPersonKey(raw));
+    let hits = idx.get(normPersonKey(raw));
+    if (!hits || !hits.size) hits = loose.get(firstLast(normPersonKey(raw)));
     if (!hits || !hits.size) return { error: `“${raw}” not found` };
     if (hits.size > 1) return { error: `${hits.size} people called “${raw}” — use roll no or email` };
     const u = [...hits.values()][0];
@@ -165,7 +170,7 @@ function openTaskImport(profile, opts = {}) {
             <input type="file" id="ti-file" accept=".csv,.xlsx,.xls" hidden />
             <i class="fa-solid fa-file-excel"></i>
             <strong id="ti-file-label">Drop your Excel / CSV here or click to choose</strong>
-            <small>Columns: ${TASK_IMPORT_COLUMNS.join(', ')}. Only Title is required. Several people or checklist items are separated by “;”. Dates: YYYY-MM-DD or DD/MM/YYYY.</small>
+            <small><strong>Team list?</strong> Upload a sheet with Team | Team Leader | Members (one member per row is fine) and the teams are created.<br>Tasks: ${TASK_IMPORT_COLUMNS.join(', ')}. Only Title is required. Several people or checklist items are separated by “;”. Dates: YYYY-MM-DD or DD/MM/YYYY.</small>
           </label>
           <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
             <button class="btn-sm-ghost" id="ti-template" type="button"><i class="fa-solid fa-download"></i> Download Excel template <small class="text-secondary">(with your people${(TASK_CTX.teams || []).length ? ' & teams' : ''} list)</small></button>
@@ -388,11 +393,34 @@ function openTaskImport(profile, opts = {}) {
     const label = document.getElementById('ti-file-label');
     label.textContent = `Reading ${file.name}…`;
     try {
-      raw = await readSpreadsheetFile(file);
-      if (!raw.length) throw new Error('No rows found. The first row must be the column headings (Title, Assign To, Due Date, …).');
-      label.textContent = file.name;
-      setStep(2);
-      draw();
+      const sheets = typeof readSpreadsheetSheets === 'function' ? await readSpreadsheetSheets(file) : null;
+      // Which sheet holds tasks (a Title / Task column with something under it)?
+      const isTitle = (c) => /^(title|task|task name|task title|summary)$/i.test(String(c || '').trim());
+      const taskSheet = sheets ? sheets.find((sh) => { const hr = (sh.rows || []).findIndex((r) => (r || []).some(isTitle)); if (hr < 0) return false; const col = sh.rows[hr].findIndex(isTitle); return sh.rows.slice(hr + 1).some((r) => String((r || [])[col] || '').trim()); }) : null;
+      // Team lists (Team | Team Leader | Members) in the other sheets — skip our own template's reference sheets
+      const teamLists = (sheets || []).filter((sh) => sh !== taskSheet && !/^(people|how to fill)$/i.test(sh.name))
+        .map((sh) => (typeof parseTeamListSheet === 'function' ? parseTeamListSheet(sh.rows) : null)).filter(Boolean).flat();
+      const goToTasks = () => {
+        raw = taskSheet ? rowsToObjects(taskSheet.rows.slice(Math.max(0, taskSheet.rows.findIndex((r) => (r || []).some(isTitle))))) : [];
+        if (!raw.length) throw new Error('No rows found. The first row must be the column headings (Title, Assign To, Due Date, …).');
+        label.textContent = file.name;
+        setStep(2);
+        draw();
+      };
+      if (sheets && teamLists.length && !fixedTeam && mayCreateTeams && teamsReady) {
+        // Only bother the user with teams that are new or have new people.
+        const known = (TASK_CTX.allTeams || []).map((t) => normPersonKey(t.team_name));
+        const fresh = teamLists.filter((t) => !known.includes(normPersonKey(t.name)) || t.members.length);
+        if (fresh.length) {
+          label.textContent = file.name;
+          if (!taskSheet) document.getElementById('modal-task-import')?.remove();
+          await openTeamListImport(profile, fresh, { fileName: file.name, onDone: taskSheet ? () => { try { goToTasks(); } catch (e) { showToast(e.message, 'error'); } } : null });
+          return;
+        }
+      }
+      if (sheets && !taskSheet) throw new Error(teamLists.length ? 'Those teams already exist — nothing new in this file.' : 'No tasks found. The first row must be the column headings (Title, Assign To, Due Date, …), or use Team | Team Leader | Members for a team list.');
+      if (!sheets) { raw = await readSpreadsheetFile(file); if (!raw.length) throw new Error('No rows found.'); label.textContent = file.name; setStep(2); draw(); return; }
+      goToTasks();
     } catch (err) {
       label.textContent = 'Drop your Excel / CSV here or click to choose';
       showToast(err.message || 'Could not read the file.', 'error');

@@ -374,6 +374,18 @@ async function readSpreadsheetFile(file) {
   return rowsToObjects(matrix);
 }
 
+// Every sheet as a grid of cells: [{ name, rows: [[...], ...] }]. CSV gives one sheet.
+async function readSpreadsheetSheets(file) {
+  const name = (file.name || '').toLowerCase();
+  if (name.endsWith('.csv') || name.endsWith('.txt') || file.type === 'text/csv') {
+    return [{ name: 'Sheet1', rows: parseCsv(await file.text()) }];
+  }
+  if (!/\.(xlsx|xls|xlsm|ods)$/.test(name)) throw new Error('Please upload a .csv, .xlsx or .xls file.');
+  const XLSX = await loadScriptOnce(CDN_LIBS.xlsx, 'XLSX');
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  return wb.SheetNames.map((n) => ({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: false, dateNF: 'yyyy-mm-dd' }) }));
+}
+
 // Case/space/underscore-insensitive column lookup: pickCol(row, 'First Name', 'Firstname')
 function normHeader(h) {
   return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '');

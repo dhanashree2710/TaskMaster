@@ -73,6 +73,7 @@ async function loadTeams(profile) {
     sb.from('tasks').select('task_id, title, group_id, team_id, assigned_to, status, progress, due_date, start_date, team_leader_id').eq('team_leader_id', profile.user_id),
   ]);
   const listEl = document.getElementById('teams-list');
+  if (!listEl) return;
   if (teamsRes.error) {
     listEl.innerHTML = '<div class="glass-card p-3 text-secondary">Teams need the SQL patch <code>supabase/patch_teams_team_leaders.sql</code>. Run it once in Supabase.</div>';
     return;
@@ -154,11 +155,15 @@ async function loadTeams(profile) {
 }
 
 // ---------- Create / edit team ----------
-function openTeamEditor(teamId) {
+// opts.prefill = { name, leaderId, memberIds } · opts.onSaved(team) — used by the Excel task import
+function openTeamEditor(teamId, opts = {}) {
   const profile = getStoredUser();
-  const t = TEAMS.list.find((x) => x.team_id === teamId) || {};
+  if (!TEAMS.users.length) TEAMS.users = (TASK_CTX.users || []).slice();
+  const t = TEAMS.list.find((x) => x.team_id === teamId) || (opts.prefill ? { team_name: opts.prefill.name || '', team_leader_id: opts.prefill.leaderId || '' } : {});
   const isEdit = !!t.team_id;
   const picked = new Set(TEAMS.members.filter((m) => m.team_id === teamId).map((m) => m.user_id));
+  (opts.prefill?.memberIds || []).forEach((id) => id && picked.add(id));
+  if (opts.prefill?.leaderId) picked.add(opts.prefill.leaderId);
   const batches = (TASK_CTX.allBatches && TASK_CTX.allBatches.length ? TASK_CTX.allBatches : []) ;
   const wrap = document.createElement('div');
   wrap.innerHTML = `
@@ -302,6 +307,12 @@ function openTeamEditor(teamId) {
     await logActivity(profile.user_id, `${isEdit ? 'Updated' : 'Created'} team "${name}"`);
     showToast(isEdit ? 'Team saved.' : 'Team created.', 'success');
     document.getElementById('modal-team-edit')?.remove();
+    if (typeof opts.onSaved === 'function') {
+      if (typeof loadTaskContext === 'function') await loadTaskContext(profile).catch(() => {});
+      await opts.onSaved(res.data);
+      if (document.getElementById('teams-list')) loadTeams(profile).catch(() => {});
+      return;
+    }
     if (typeof loadTaskContext === 'function') loadTaskContext(profile).catch(() => {});
     await loadTeams(profile);
     if (isEdit) openTeamView({ kind: 'team', id: teamIdSaved });

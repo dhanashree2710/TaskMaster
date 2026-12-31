@@ -175,6 +175,7 @@ function openTaskImport(profile, opts = {}) {
 
         <div id="ti-step-2" style="display:none;">
           <div class="import-summary" id="ti-summary"></div>
+          <div id="ti-teams-fix"></div>
           <div class="tm-table-wrap" style="max-height:400px;overflow:auto;">
             <table class="tm-table"><thead><tr><th>Row</th><th>Task</th><th>Assigned to</th><th>Type / Priority</th><th>Period</th><th>Est.</th><th>Result</th></tr></thead><tbody id="ti-preview"></tbody></table>
           </div>
@@ -204,13 +205,19 @@ function openTaskImport(profile, opts = {}) {
     if (!c) return null;
     return (TASK_CTX.batches || []).find((b) => String(b.batch_code || '').toLowerCase() === c || String(b.batch_name || '').toLowerCase() === c) || null;
   };
-  const findTeam = (name, list) => (list || []).find((t) => normPersonKey(t.team_name) === normPersonKey(name)) || null;
+  // "FrontEnd 1 Group", "Frontend-1", "frontend 1 team" all match the team "Frontend 1"
+  const teamKey = (name) => normPersonKey(name).replace(/\b(group|team|squad)\b/g, '').replace(/[^a-z0-9]/g, '');
+  const findTeam = (name, list) => (list || []).find((t) => normPersonKey(t.team_name) === normPersonKey(name))
+    || (teamKey(name) ? (list || []).find((t) => teamKey(t.team_name) === teamKey(name)) : null) || null;
+  const teamMap = {};      // sheet team name (key) → 'team:<id>' | 'batch:<id>' chosen in the review box
+  let missingTeams = {};   // key → { name, rows, leaderIds, memberIds } for names not found
   const batchUsers = (batchId) => (TASK_CTX.members || []).filter((m) => m.batch_id === batchId && m.user_id && (m.status || 'Active') === 'Active')
     .map((m) => ({ user_id: m.user_id, user_name: fullName(m) }));
   const teamUsersOf = (teamId) => (TASK_CTX.teamMembers || []).filter((m) => m.team_id === teamId)
     .map((m) => ({ user_id: m.user_id, user_name: userName(m.user_id) }));
 
   const resolve = (raw) => {
+    missingTeams = {};
     const def = fixedTeam ? `team:${fixedTeam.team_id}` : document.getElementById('ti-default').value;
     const defDue = document.getElementById('ti-due').value || null;
     const out = raw.map((r, i) => {
@@ -253,13 +260,25 @@ function openTaskImport(profile, opts = {}) {
       // Team: fixed (team page), existing, or new
       if (fixedTeam) rec.team = fixedTeam;
       else if (rec.teamName) {
-        if (!teamsReady) return fail('Teams need supabase/patch_teams_team_leaders.sql');
-        rec.team = findTeam(rec.teamName, TASK_CTX.teams);
-        if (!rec.team && findTeam(rec.teamName, TASK_CTX.allTeams)) return fail(`“${rec.teamName}” is not one of your teams`);
-        if (!rec.team) {
-          if (!mayCreateTeams) return fail(`No team “${rec.teamName}”`);
-          if (!named.length) return fail(`New team “${rec.teamName}” — write its people in Assign To`);
-          rec.newTeam = rec.teamName.trim();
+        rec.team = teamsReady ? findTeam(rec.teamName, TASK_CTX.teams) : null;
+        const key = teamKey(rec.teamName) || normPersonKey(rec.teamName);
+        if (!rec.team && !rec.batch) {
+          if (!teamMap[key] && findBatch(rec.teamName)) rec.batch = findBatch(rec.teamName); // the "Team" column holds a batch name
+          else {
+            const m = (missingTeams[key] = missingTeams[key] || { name: rec.teamName.trim(), rows: 0, leaderIds: new Set(), memberIds: new Set() });
+            m.rows++;
+            if (rec.leader) m.leaderIds.add(rec.leader.user_id);
+            named.forEach((p) => m.memberIds.add(p.user_id));
+            const choice = teamMap[key];
+            if (choice && choice.startsWith('team:')) rec.team = [...(TASK_CTX.teams || []), ...(TASK_CTX.allTeams || [])].find((t) => t.team_id === choice.slice(5)) || null;
+            else if (choice && choice.startsWith('batch:')) rec.batch = (TASK_CTX.batches || []).find((b) => b.batch_id === choice.slice(6)) || null;
+          }
+        }
+        if (!rec.team && !rec.batch) {
+          if (!teamsReady) return fail('Teams need supabase/patch_teams_team_leaders.sql');
+          if (findTeam(rec.teamName, TASK_CTX.allTeams)) return fail(`“${rec.teamName}” is not one of your teams`);
+          if (named.length && mayCreateTeams) rec.newTeam = rec.teamName.trim();
+          else return fail(`Team “${rec.teamName}” not found — choose or create it in the yellow box above`);
         }
       }
       if (named.length) rec.assignees = named;
@@ -296,6 +315,7 @@ function openTaskImport(profile, opts = {}) {
       <div class="imp-pill ok"><strong>${ok.length}</strong> rows ready → <strong>${taskCount}</strong> tasks for ${people} people</div>
       ${newTeams.length ? `<div class="imp-pill new"><i class="fa-solid fa-people-group"></i> <strong>${newTeams.length}</strong> new team${newTeams.length === 1 ? '' : 's'}: ${newTeams.map(escapeHtml).join(', ')}</div>` : ''}
       <div class="imp-pill bad"><strong>${rows.length - ok.length}</strong> rows with problems (skipped)</div>`;
+    drawTeamFix();
     const who = (r) => {
       const names = r.assignees.map((a) => escapeHtml(a.user_name));
       const list = names.length > 3 ? `${names.slice(0, 2).join(', ')} +${names.length - 2} more` : names.join(', ');
@@ -312,6 +332,54 @@ function openTaskImport(profile, opts = {}) {
         <td>${r.state === 'ok' ? '<span class="badge-soft success">Ready</span>' : r.state === 'done' ? '<span class="badge-soft success"><i class="fa-solid fa-check"></i> Created</span>' : `<span class="badge-soft danger">${escapeHtml(r.note)}</span>`}</td>
       </tr>`).join('');
     document.getElementById('ti-run').disabled = !ok.length;
+  };
+  // Team names in the sheet that match no team: pick the right team / batch, or create the team now.
+  const drawTeamFix = () => {
+    const box = document.getElementById('ti-teams-fix');
+    const keys = Object.keys(missingTeams);
+    if (!keys.length) { box.innerHTML = ''; return; }
+    const open = keys.filter((k) => !teamMap[k]);
+    const teams = TASK_CTX.teams || [];
+    const line = (key, info) => {
+      const leaderIds = info ? [...info.leaderIds] : [];
+      const suggested = teams.filter((t) => leaderIds.includes(t.team_leader_id));
+      const others = teams.filter((t) => !suggested.includes(t));
+      const cur = teamMap[key] || '';
+      return `<div class="ti-fix-row">
+        <div><strong>“${escapeHtml(info.name)}”</strong><small>${info.rows} row${info.rows === 1 ? '' : 's'}${leaderIds.length ? ` · leader ${leaderIds.map((id) => escapeHtml(userName(id))).join(', ')}` : ''}${cur ? ' · <span style="color:#16a34a;">matched</span>' : ''}</small></div>
+        <select class="form-select-tm" data-fix-key="${escapeHtml(key)}">
+          <option value="">Choose what this means…</option>
+          ${suggested.length ? `<optgroup label="Teams led by this leader">${suggested.map((t) => `<option value="team:${t.team_id}" ${cur === 'team:' + t.team_id ? 'selected' : ''}>${escapeHtml(t.team_name)}</option>`).join('')}</optgroup>` : ''}
+          ${others.length ? `<optgroup label="Other teams">${others.map((t) => `<option value="team:${t.team_id}" ${cur === 'team:' + t.team_id ? 'selected' : ''}>${escapeHtml(t.team_name)} · ${escapeHtml(userName(t.team_leader_id))}</option>`).join('')}</optgroup>` : ''}
+          ${(TASK_CTX.batches || []).length ? `<optgroup label="Whole batch">${TASK_CTX.batches.map((b) => `<option value="batch:${b.batch_id}" ${cur === 'batch:' + b.batch_id ? 'selected' : ''}>${escapeHtml(b.batch_name)}</option>`).join('')}</optgroup>` : ''}
+        </select>
+        ${mayCreateTeams && teamsReady && !cur ? `<button type="button" class="btn-sm-gradient" data-fix-create="${escapeHtml(key)}"><i class="fa-solid fa-plus"></i> Create this team</button>` : ''}
+      </div>`;
+    };
+    box.innerHTML = `<div class="ti-fix ${open.length ? '' : 'done'}">
+      <div class="ti-fix-head"><i class="fa-solid fa-people-group"></i> <div><strong>${open.length ? `${open.length} team name${open.length === 1 ? '' : 's'} in your sheet ${open.length === 1 ? 'is' : 'are'} not a team yet` : '<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> All team names are matched'}</strong>
+        <small>Pick the team (or batch) each name means, or create the team now — choose its members, and every row with that name goes to them.</small></div></div>
+      ${keys.map((k) => line(k, missingTeams[k])).join('')}
+    </div>`;
+    box.querySelectorAll('[data-fix-key]').forEach((sel) => sel.addEventListener('change', () => {
+      if (sel.value) teamMap[sel.dataset.fixKey] = sel.value; else delete teamMap[sel.dataset.fixKey];
+      draw();
+    }));
+    box.querySelectorAll('[data-fix-create]').forEach((btn) => btn.addEventListener('click', () => {
+      const key = btn.dataset.fixCreate;
+      const info = missingTeams[key];
+      if (typeof openTeamEditor !== 'function') return showToast('Open the Teams page to create teams.', 'error');
+      openTeamEditor(null, {
+        prefill: { name: info.name, leaderId: [...info.leaderIds][0] || '', memberIds: [...info.memberIds] },
+        onSaved: async (team) => {
+          teamMap[key] = 'team:' + team.team_id;
+          // make sure the new team and its members are known to the import
+          if (!(TASK_CTX.teams || []).some((t) => t.team_id === team.team_id)) TASK_CTX.teams = [...(TASK_CTX.teams || []), team];
+          draw();
+          showToast(`Team “${team.team_name}” created — its rows are ready.`, 'success');
+        },
+      });
+    }));
   };
   document.getElementById('ti-default')?.addEventListener('change', () => raw.length && draw());
   document.getElementById('ti-due').addEventListener('change', () => raw.length && draw());

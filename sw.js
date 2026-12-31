@@ -1,7 +1,7 @@
 // TaskMaster service worker — makes the site installable and keeps the
 // app shell available on flaky connections. Data always comes live from
 // Supabase; only the app's own files and CDN libraries are cached.
-const VERSION = 'tm-v4-2026-12-29b';
+const VERSION = 'tm-v4-2026-12-31';
 const SHELL = [
   './', './index.html', './dashboard.html', './register.html', './forgot-password.html', './offline.html',
   './manifest.json',

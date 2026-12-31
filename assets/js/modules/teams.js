@@ -96,7 +96,9 @@ async function loadTeams(profile) {
   const listEl = document.getElementById('teams-list');
   if (!listEl) return;
   if (teamsRes.error) {
-    listEl.innerHTML = '<div class="glass-card p-3 text-secondary">Teams need the SQL patch <code>supabase/patch_teams_team_leaders.sql</code>. Run it once in Supabase.</div>';
+    listEl.innerHTML = `<div class="glass-card p-3 team-diag bad"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Teams can't be loaded from the database.</strong>
+      <small>Run <code>supabase/patch_teams_team_leaders.sql</code>, then <code>supabase/fix_teams_visibility.sql</code>, in the Supabase SQL editor.</small>
+      <small class="mono">Database said: ${escapeHtml(teamsRes.error.message || String(teamsRes.error))}</small></div></div>`;
     return;
   }
   TEAMS.users = users;
@@ -165,11 +167,45 @@ async function loadTeams(profile) {
       </div>`;
   }).join('');
 
+  // Why is the list empty? Say so instead of a bare "No teams yet".
+  let diag = '';
+  const archived = (teamsRes.data || []).filter((t) => t.status === 'Archived');
+  if (!TEAMS.list.length) {
+    if ((teamsRes.data || []).length === 0) {
+      const linked = await sb.from('tasks').select('task_id', { count: 'exact', head: true }).not('team_id', 'is', null);
+      const memberRows = TEAMS.members.length;
+      if ((linked.count || 0) > 0 || memberRows > 0) {
+        diag = `<div class="glass-card p-3 team-diag bad mb-3"><i class="fa-solid fa-lock"></i><div><strong>Your teams exist, but the database is hiding them from the app.</strong>
+          <small>${linked.count || 0} task(s) and ${memberRows} team member row(s) point to teams, yet the teams table returned nothing. This happens when Row Level Security is switched on for the <code>teams</code> table.
+          Fix: open Supabase → SQL editor → run <code>supabase/fix_teams_visibility.sql</code>, then press Refresh.</small></div></div>`;
+      }
+    } else if (all.length && !roleMeta.canManageTeam) {
+      diag = `<div class="glass-card p-3 team-diag mb-3"><i class="fa-solid fa-circle-info"></i><div><strong>${all.length} team(s) exist, but you're not the leader, creator or a member of any.</strong>
+        <small>Managers and admins see every team.</small></div></div>`;
+    }
+  }
+  const archivedHtml = archived.length && (roleMeta.canManageTeam || archived.some((t) => t.created_by === profile.user_id)) ? `
+    <details class="team-archived mt-4"><summary><i class="fa-solid fa-box-archive"></i> Archived teams (${archived.length})</summary>
+      <div class="team-archived-list">${archived.filter((t) => roleMeta.canManageTeam || t.created_by === profile.user_id).map((t) => `
+        <div class="team-archived-row"><span><strong>${escapeHtml(t.team_name)}</strong><small> · leader ${escapeHtml(name(t.team_leader_id))}</small></span>
+          <button class="btn-sm-ghost" data-team-restore="${t.team_id}"><i class="fa-solid fa-rotate-left"></i> Restore</button></div>`).join('')}</div></details>` : '';
+
   listEl.innerHTML = `
+    <div class="d-flex justify-content-end mb-2"><button class="btn-sm-ghost" id="teams-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
+    ${diag}
     ${teamCards ? `<div class="batch-grid">${teamCards}</div>` : `<div class="empty-state glass-card"><div class="icon-badge"><i class="fa-solid fa-people-group"></i></div><h3>No teams yet</h3>
       <p class="mt-1">${canCreateTeams(profile) ? 'Create a team, choose its leader and members, then give it tasks from Tasks → New task → Team.' : 'When you are made a team leader, your team shows up here.'}</p>
       ${canCreateTeams(profile) ? '<button class="btn-gradient mt-3" data-team-new><i class="fa-solid fa-plus"></i> New team</button>' : ''}</div>`}
-    ${groupCards ? `<h3 class="sub-h mt-4"><i class="fa-solid fa-crown" style="color:#d97706;"></i> Task groups you lead</h3><div class="batch-grid">${groupCards}</div>` : ''}`;
+    ${groupCards ? `<h3 class="sub-h mt-4"><i class="fa-solid fa-crown" style="color:#d97706;"></i> Task groups you lead</h3><div class="batch-grid">${groupCards}</div>` : ''}
+    ${archivedHtml}`;
+  document.getElementById('teams-refresh').addEventListener('click', () => loadTeams(profile));
+  listEl.querySelectorAll('[data-team-restore]').forEach((b) => b.addEventListener('click', async () => {
+    const { error } = await sb.from('teams').update({ status: 'Active' }).eq('team_id', b.dataset.teamRestore);
+    if (error) return showToast(error.message, 'error');
+    showToast('Team restored.', 'success');
+    if (typeof loadTaskContext === 'function') loadTaskContext(profile).catch(() => {});
+    loadTeams(profile);
+  }));
   listEl.querySelector('[data-team-new]')?.addEventListener('click', () => openTeamEditor(null));
   listEl.querySelectorAll('[data-team-open]').forEach((c) => c.addEventListener('click', () => openTeamView({ kind: 'team', id: c.dataset.teamOpen })));
   listEl.querySelectorAll('[data-group-open]').forEach((c) => c.addEventListener('click', () => openTeamView({ kind: 'group', id: c.dataset.groupOpen })));
@@ -311,7 +347,13 @@ function openTeamEditor(teamId, opts = {}) {
     const res = isEdit
       ? await sb.from('teams').update(row).eq('team_id', t.team_id).select().single()
       : await sb.from('teams').insert({ ...row, created_by: profile.user_id, status: 'Active' }).select().single();
-    if (res.error) { btn.disabled = false; return showToast(/teams/.test(res.error.message) ? 'Run supabase/patch_teams_team_leaders.sql first.' : res.error.message, 'error'); }
+    if (res.error) {
+      btn.disabled = false;
+      const msg = res.error.message || '';
+      return showToast(/row-level security|permission denied|PGRST116|no rows/i.test(msg)
+        ? 'The database blocked saving the team. Run supabase/fix_teams_visibility.sql in Supabase, then try again.'
+        : /relation .*teams|does not exist/i.test(msg) ? 'Run supabase/patch_teams_team_leaders.sql first.' : msg, 'error');
+    }
     const teamIdSaved = res.data.team_id;
     const before = new Set(TEAMS.members.filter((m) => m.team_id === teamIdSaved).map((m) => m.user_id));
     const add = [...picked].filter((id) => !before.has(id));
